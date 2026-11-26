@@ -1,18 +1,21 @@
 import UIKit
 import SnapKit
 
-class TaskBlockCard: UIView {
+/// One row of the day's schedule: time, category, title, and the two actions.
+/// It sits inside a grouped card, so it has no surface of its own.
+final class TaskBlockCard: UIView {
 
     var onComplete: (() -> Void)?
     var onDefer: (() -> Void)?
 
     private let taskBlock: TaskBlock
 
-    private let timeLabel = UILabel()
-    private let titleLabel = UILabel()
-    private let durationBadge = UIView()
-    private let categoryIcon = UIImageView()
-    private let energyIndicator = UIView()
+    private let startLabel = UIFactory.label(font: Theme.Typography.captionBold(), color: Theme.Colors.textSecondary)
+    private let endLabel = UIFactory.label(font: Theme.Typography.caption(), color: Theme.Colors.textTertiary)
+    private let titleLabel = UIFactory.label(font: Theme.Typography.bodyBold(), color: Theme.Colors.textPrimary)
+    private let metaLabel = UIFactory.label(font: Theme.Typography.caption(), color: Theme.Colors.textSecondary)
+    private let checkButton = UIButton(type: .system)
+    private let deferButton = UIButton(type: .system)
 
     init(taskBlock: TaskBlock) {
         self.taskBlock = taskBlock
@@ -25,126 +28,138 @@ class TaskBlockCard: UIView {
     }
 
     private func setupUI() {
-        backgroundColor = Theme.Colors.bgSecondary
-        layer.cornerRadius = Theme.CornerRadius.card
+        backgroundColor = .clear
+
+        let isDone = taskBlock.task.status == .completed
 
         let formatter = DateFormatter()
-        formatter.dateFormat = "h:mm a"
+        formatter.dateFormat = "h:mm"
+        startLabel.text = formatter.string(from: taskBlock.startTime)
+        endLabel.text = formatter.string(from: taskBlock.endTime)
 
-        timeLabel.text = "\(formatter.string(from: taskBlock.startTime)) - \(formatter.string(from: taskBlock.endTime))"
-        timeLabel.font = Theme.Typography.caption()
-        timeLabel.textColor = Theme.Colors.txtSecondary
-        timeLabel.isAccessibilityElement = true
-        timeLabel.accessibilityLabel = "Time: \(formatter.string(from: taskBlock.startTime)) to \(formatter.string(from: taskBlock.endTime))"
+        startLabel.accessibilityLabel = "Starts \(taskBlock.startTime.timeString)"
+        endLabel.accessibilityLabel = "Ends \(taskBlock.endTime.timeString)"
 
-        titleLabel.text = taskBlock.task.title
-        titleLabel.font = Theme.Typography.body()
-        titleLabel.textColor = Theme.Colors.txtPrimary
-        titleLabel.isAccessibilityElement = true
+        let timeColumn = UIStackView(arrangedSubviews: [startLabel, endLabel])
+        timeColumn.axis = .vertical
+        timeColumn.spacing = 0
+        timeColumn.alignment = .leading
+
+        let badge = IconBadgeView(
+            symbol: taskBlock.task.category.iconName,
+            tint: tint(for: taskBlock.task.category),
+            size: 36
+        )
+
+        titleLabel.numberOfLines = 2
+        titleLabel.attributedText = NSAttributedString(
+            string: taskBlock.task.title,
+            attributes: [
+                .font: Theme.Typography.bodyBold(),
+                .foregroundColor: isDone ? Theme.Colors.textTertiary : Theme.Colors.textPrimary,
+                .strikethroughStyle: isDone ? NSUnderlineStyle.single.rawValue : 0,
+                .strikethroughColor: Theme.Colors.textTertiary
+            ]
+        )
         titleLabel.accessibilityLabel = "Task: \(taskBlock.task.title)"
 
-        let durationLabel = UILabel()
-        durationLabel.text = "\(taskBlock.task.estimatedMinutes) min"
-        durationLabel.font = Theme.Typography.caption()
-        durationLabel.textColor = Theme.Colors.txtSecondary
+        metaLabel.text = "\(taskBlock.task.estimatedMinutes) min · \(taskBlock.task.category.displayName)"
 
-        durationBadge.backgroundColor = Theme.Colors.bgTertiary
-        durationBadge.layer.cornerRadius = 6
-        durationBadge.addSubview(durationLabel)
-        durationLabel.snp.makeConstraints { make in
-            make.edges.equalToSuperview().inset(UIEdgeInsets(top: 4, left: 8, bottom: 4, right: 8))
-        }
+        let textColumn = UIStackView(arrangedSubviews: [titleLabel, metaLabel])
+        textColumn.axis = .vertical
+        textColumn.spacing = 1
+        textColumn.alignment = .fill
 
-        categoryIcon.image = UIImage(systemName: taskBlock.task.category.iconName)
-        categoryIcon.tintColor = Theme.Colors.accentPrimary
-        categoryIcon.contentMode = .scaleAspectFit
+        let checkConfig = UIImage.SymbolConfiguration(pointSize: 22, weight: .regular)
+        checkButton.setImage(
+            UIImage(systemName: isDone ? "checkmark.circle.fill" : "circle", withConfiguration: checkConfig),
+            for: .normal
+        )
+        checkButton.tintColor = isDone ? Theme.Colors.success : Theme.Colors.textTertiary
+        checkButton.addTarget(self, action: #selector(completeTapped), for: .touchUpInside)
+        checkButton.accessibilityLabel = isDone ? "Completed" : "Mark task complete"
+        checkButton.accessibilityHint = "Double tap to mark this task as complete"
+        checkButton.accessibilityTraits = .button
+        checkButton.isEnabled = !isDone
 
-        energyIndicator.backgroundColor = energyColor(for: taskBlock.task.energyRequired)
-        energyIndicator.layer.cornerRadius = 4
+        let deferConfig = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+        deferButton.setImage(
+            UIImage(systemName: "clock.arrow.circlepath", withConfiguration: deferConfig),
+            for: .normal
+        )
+        deferButton.tintColor = Theme.Colors.textTertiary
+        deferButton.addTarget(self, action: #selector(deferTapped), for: .touchUpInside)
+        deferButton.accessibilityLabel = "Defer task"
+        deferButton.accessibilityHint = "Double tap to move this task to tomorrow"
+        deferButton.accessibilityTraits = .button
+        deferButton.isEnabled = !isDone
 
-        let completeBtn = UIButton(type: .system)
-        completeBtn.setImage(UIImage(systemName: "checkmark.circle"), for: .normal)
-        completeBtn.tintColor = Theme.Colors.success
-        completeBtn.addTarget(self, action: #selector(completeTapped), for: .touchUpInside)
-        completeBtn.accessibilityLabel = "Mark task complete"
-        completeBtn.accessibilityHint = "Double tap to mark this task as complete"
-        completeBtn.accessibilityTraits = .button
+        let actions = UIStackView(arrangedSubviews: [checkButton, deferButton])
+        actions.axis = .horizontal
+        actions.spacing = Theme.Spacing.sm
+        actions.alignment = .center
 
-        let deferBtn = UIButton(type: .system)
-        deferBtn.setImage(UIImage(systemName: "clock.arrow.circlepath"), for: .normal)
-        deferBtn.tintColor = Theme.Colors.txtSecondary
-        deferBtn.addTarget(self, action: #selector(deferTapped), for: .touchUpInside)
-        deferBtn.accessibilityLabel = "Defer task"
-        deferBtn.accessibilityHint = "Double tap to defer this task to another time slot"
-        deferBtn.accessibilityTraits = .button
+        [timeColumn, badge, textColumn, actions].forEach { addSubview($0) }
 
-        [timeLabel, titleLabel, durationBadge, categoryIcon, energyIndicator, completeBtn, deferBtn].forEach {
-            addSubview($0)
-        }
-
-        timeLabel.snp.makeConstraints { make in
-            make.top.leading.equalToSuperview().offset(Theme.Spacing.md)
-        }
-
-        categoryIcon.snp.makeConstraints { make in
-            make.top.equalTo(timeLabel.snp.bottom).offset(Theme.Spacing.sm)
-            make.leading.equalToSuperview().offset(Theme.Spacing.md)
-            make.size.equalTo(20)
-        }
-
-        titleLabel.snp.makeConstraints { make in
-            make.centerY.equalTo(categoryIcon)
-            make.leading.equalTo(categoryIcon.snp.trailing).offset(Theme.Spacing.sm)
-            make.trailing.equalTo(completeBtn.snp.leading).offset(-Theme.Spacing.sm)
-        }
-
-        durationBadge.snp.makeConstraints { make in
-            make.top.equalTo(titleLabel.snp.bottom).offset(Theme.Spacing.sm)
-            make.leading.equalToSuperview().offset(Theme.Spacing.md)
-            make.bottom.equalToSuperview().offset(-Theme.Spacing.md)
-        }
-
-        energyIndicator.snp.makeConstraints { make in
-            make.leading.equalTo(durationBadge.snp.trailing).offset(Theme.Spacing.sm)
-            make.centerY.equalTo(durationBadge)
-            make.width.equalTo(4)
-            make.height.equalTo(20)
-        }
-
-        deferBtn.snp.makeConstraints { make in
-            make.trailing.equalToSuperview().offset(-Theme.Spacing.md)
+        timeColumn.snp.makeConstraints { make in
+            make.leading.equalToSuperview()
             make.centerY.equalToSuperview()
-            make.size.equalTo(32)
+            make.width.equalTo(46)
         }
 
-        completeBtn.snp.makeConstraints { make in
-            make.trailing.equalTo(deferBtn.snp.leading).offset(-Theme.Spacing.sm)
+        badge.snp.makeConstraints { make in
+            make.leading.equalTo(timeColumn.snp.trailing).offset(Theme.Spacing.sm)
             make.centerY.equalToSuperview()
-            make.size.equalTo(32)
         }
+
+        textColumn.snp.makeConstraints { make in
+            make.leading.equalTo(badge.snp.trailing).offset(Theme.Spacing.md)
+            make.centerY.equalToSuperview()
+            make.top.greaterThanOrEqualToSuperview()
+            make.bottom.lessThanOrEqualToSuperview()
+        }
+
+        actions.snp.makeConstraints { make in
+            make.trailing.equalToSuperview()
+            make.centerY.equalToSuperview()
+            make.leading.greaterThanOrEqualTo(textColumn.snp.trailing).offset(Theme.Spacing.sm)
+        }
+
+        checkButton.snp.makeConstraints { $0.width.height.equalTo(30) }
+        deferButton.snp.makeConstraints { $0.width.height.equalTo(30) }
+
+        snp.makeConstraints { make in
+            make.height.greaterThanOrEqualTo(68)
+        }
+
+        isAccessibilityElement = false
     }
 
-    private func energyColor(for level: EnergyLevel) -> UIColor {
-        switch level {
-        case .low: return Theme.Colors.success
-        case .medium: return Theme.Colors.accentPrimary
-        case .high: return Theme.Colors.warning
+    private func tint(for category: Category) -> UIColor {
+        switch category {
+        case .work: return Theme.Colors.dataIndigo
+        case .personal: return Theme.Colors.dataTeal
+        case .health: return Theme.Colors.dataPink
+        case .learning: return Theme.Colors.dataPurple
+        case .social: return Theme.Colors.dataOrange
         }
     }
 
     @objc private func completeTapped() {
-        UIView.animate(withDuration: 0.3, animations: {
+        HapticManager.shared.notification(.success)
+        UIView.animate(withDuration: 0.28, delay: 0, options: [.curveEaseIn], animations: {
             self.alpha = 0
-            self.transform = CGAffineTransform(translationX: 100, y: 0)
+            self.transform = CGAffineTransform(translationX: 60, y: 0)
         }) { _ in
             self.onComplete?()
         }
     }
 
     @objc private func deferTapped() {
-        UIView.animate(withDuration: 0.3, animations: {
+        HapticManager.shared.selection()
+        UIView.animate(withDuration: 0.28, delay: 0, options: [.curveEaseIn], animations: {
             self.alpha = 0
-            self.transform = CGAffineTransform(translationX: -100, y: 0)
+            self.transform = CGAffineTransform(translationX: -60, y: 0)
         }) { _ in
             self.onDefer?()
         }

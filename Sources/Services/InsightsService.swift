@@ -41,6 +41,7 @@ class InsightsService {
 
             let dayTotal = taskService.getTasksForDate(currentDate).count
             totalTasks += dayTotal
+            focusMinutes += taskService.getTotalFocusMinutes(for: currentDate)
 
             let dayScore = dayTotal > 0 ? Int(Double(dayCompleted) / Double(dayTotal) * 100) : 0
             dayScores[dayName] = dayScore
@@ -103,7 +104,8 @@ class InsightsService {
         let todayMinutes: Int
         let weekMinutes: Int
         let avgDailyMinutes: Double
-        let peakHour: Int
+        /// Hour of day with the most focused minutes this week, `nil` until sessions exist.
+        let peakHour: Int?
         let streak: Int
     }
 
@@ -113,12 +115,14 @@ class InsightsService {
         let weekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: today))!
 
         var weekMinutes = 0
+        var hourTotals: [Int: Int] = [:]
         var currentDate = weekStart
 
         while currentDate <= today {
-            // In real app, calculate from task blocks
-            let dayMinutes = taskService.getTotalFocusMinutes(for: currentDate)
-            weekMinutes += dayMinutes
+            weekMinutes += taskService.getTotalFocusMinutes(for: currentDate)
+            for (hour, minutes) in taskService.getFocusMinutesByHour(for: currentDate) {
+                hourTotals[hour, default: 0] += minutes
+            }
             currentDate = calendar.date(byAdding: .day, value: 1, to: currentDate)!
         }
 
@@ -128,8 +132,8 @@ class InsightsService {
 
         let streak = taskService.getStreak()
 
-        // Peak hour (simulated)
-        let peakHour = 10
+        // Peak hour comes from recorded focus sessions, not a fixed guess.
+        let peakHour = hourTotals.max { $0.value < $1.value }?.key
 
         return FocusStats(
             todayMinutes: todayMinutes,

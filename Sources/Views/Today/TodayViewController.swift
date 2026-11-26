@@ -1,94 +1,86 @@
 import UIKit
 import SnapKit
 
-class TodayViewController: UIViewController {
+// MARK: - Today
+//
+// Answers three questions in order: how is my day going, what am I focusing
+// on, what is left. One grouped page, one hero ring, one dark focus card.
 
-    // MARK: - UI Components
+final class TodayViewController: UIViewController {
+
+    // MARK: UI
 
     private lazy var scrollView: UIScrollView = {
-        let sv = UIScrollView()
-        sv.showsVerticalScrollIndicator = false
-        sv.alwaysBounceVertical = true
-        return sv
+        let scrollView = UIScrollView()
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.alwaysBounceVertical = true
+        scrollView.contentInsetAdjustmentBehavior = .always
+        return scrollView
     }()
 
-    private lazy var contentView = UIView()
-
-    private lazy var headerView: UIView = {
-        let view = UIView()
-        return view
+    private lazy var contentStack: UIStackView = {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = Theme.Spacing.lg
+        return stack
     }()
 
-    private lazy var dateLabel: UILabel = {
-        let label = UILabel()
-        label.font = Theme.Typography.heading1()
-        label.textColor = Theme.Colors.txtPrimary
-        label.accessibilityTraits = .header
-        label.isAccessibilityElement = true
-        return label
+    private lazy var addButton: CircleIconButton = {
+        let button = CircleIconButton(symbol: "plus", tint: Theme.Colors.primary, size: 40)
+        button.addTarget(self, action: #selector(addTaskTapped), for: .touchUpInside)
+        button.accessibilityLabel = "Add new task"
+        button.accessibilityHint = "Double tap to add a new task"
+        return button
     }()
 
-    private lazy var dayLabel: UILabel = {
-        let label = UILabel()
-        label.font = Theme.Typography.body()
-        label.textColor = Theme.Colors.txtSecondary
-        label.isAccessibilityElement = true
-        return label
+    private lazy var settingsButton: CircleIconButton = {
+        let button = CircleIconButton(
+            symbol: "gearshape",
+            tint: Theme.Colors.textSecondary,
+            size: 40,
+            background: Theme.Colors.surfaceSunken
+        )
+        button.addTarget(self, action: #selector(settingsTapped), for: .touchUpInside)
+        button.accessibilityLabel = "Open settings"
+        button.accessibilityIdentifier = "open_settings"
+        return button
     }()
 
-    private lazy var energyRingView: EnergyRingView = {
-        let view = EnergyRingView()
-        view.isAccessibilityElement = true
-        view.accessibilityLabel = "Energy ring"
-        view.accessibilityHint = "Shows your current energy level"
-        return view
+    private lazy var headerTrailing: UIStackView = {
+        let stack = UIStackView(arrangedSubviews: [settingsButton, addButton])
+        stack.axis = .horizontal
+        stack.spacing = Theme.Spacing.sm
+        return stack
     }()
 
-    private lazy var focusTimerCard: FocusTimerCard = {
-        let card = FocusTimerCard()
-        return card
+    private lazy var header = ScreenHeaderView(title: "Today", eyebrow: "", trailing: headerTrailing)
+
+    private let heroCard = CardView()
+    private let energyRing = EnergyRingView()
+    private let statsRow = StatRowView(values: [("0/0", "Done"), ("0m", "Focus"), ("0", "Left")])
+    private let heroEyebrow = UIFactory.eyebrow("Daily energy")
+    private let heroNote = UIFactory.label(
+        font: Theme.Typography.captionBold(),
+        color: Theme.Colors.primary
+    )
+
+    private let focusTimerCard = FocusTimerCard()
+
+    private let scheduleHeader = SectionHeaderView(title: "Schedule")
+    private let listCard = CardView(padding: .zero)
+    private let listStack: UIStackView = {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 0
+        return stack
     }()
 
-    private lazy var taskSectionLabel: UILabel = {
-        let label = UILabel()
-        label.text = "Today's Schedule"
-        label.font = Theme.Typography.heading2()
-        label.textColor = Theme.Colors.txtPrimary
-        label.accessibilityTraits = .header
-        label.isAccessibilityElement = true
-        return label
-    }()
-
-    private lazy var taskStackView: UIStackView = {
-        let sv = UIStackView()
-        sv.axis = .vertical
-        sv.spacing = Theme.Spacing.md
-        return sv
-    }()
-
-    private lazy var addButton: UIButton = {
-        let btn = UIButton(type: .system)
-        btn.setImage(UIImage(systemName: "plus.circle.fill"), for: .normal)
-        btn.tintColor = Theme.Colors.accentPrimary
-        btn.addTarget(self, action: #selector(addTaskTapped), for: .touchUpInside)
-        btn.accessibilityLabel = "Add new task"
-        btn.accessibilityHint = "Double tap to add a new task"
-        btn.accessibilityTraits = .button
-        return btn
-    }()
-
-    private lazy var emptyStateLabel: UILabel = {
-        let label = UILabel()
-        label.text = "No tasks for today.\nTap + to add your first task."
-        label.font = Theme.Typography.body()
-        label.textColor = Theme.Colors.txtSecondary
-        label.textAlignment = .center
-        label.numberOfLines = 0
-        label.isHidden = true
-        label.accessibilityLabel = "No tasks scheduled. Tap the add button to create your first task."
-        label.accessibilityTraits = .staticText
-        return label
-    }()
+    private let emptyCard = CardView()
+    private let emptyState = EmptyStateView(
+        symbol: "sparkles",
+        title: "Your day is clear",
+        message: "Add a task and DailyIQ will place it at the best time for your energy."
+    )
 
     private let viewModel = TodayViewModel()
 
@@ -97,85 +89,93 @@ class TodayViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         setupUI()
-        setupConstraints()
-        loadData()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: animated)
+        loadData()
     }
 
     // MARK: - Setup
 
     private func setupUI() {
         view.backgroundColor = Theme.Colors.bgPrimary
+        overrideUserInterfaceStyle = .unspecified
 
         view.addSubview(scrollView)
-        scrollView.addSubview(contentView)
+        scrollView.addSubview(contentStack)
 
-        [dateLabel, dayLabel, addButton].forEach { headerView.addSubview($0) }
-        [headerView, energyRingView, focusTimerCard, taskSectionLabel, taskStackView, emptyStateLabel].forEach {
-            contentView.addSubview($0)
-        }
-    }
-
-    private func setupConstraints() {
         scrollView.snp.makeConstraints { make in
             make.edges.equalToSuperview()
         }
 
-        contentView.snp.makeConstraints { make in
+        contentStack.snp.makeConstraints { make in
+            make.top.equalTo(scrollView.contentLayoutGuide.snp.top).offset(Theme.Spacing.md)
+            make.bottom.equalTo(scrollView.contentLayoutGuide.snp.bottom).offset(-Theme.Spacing.xxl)
+            make.leading.equalTo(scrollView.contentLayoutGuide.snp.leading).offset(Theme.Spacing.page)
+            make.trailing.equalTo(scrollView.contentLayoutGuide.snp.trailing).offset(-Theme.Spacing.page)
+            make.width.equalTo(scrollView.frameLayoutGuide).offset(-Theme.Spacing.page * 2)
+        }
+
+        contentStack.addArrangedSubview(header)
+        contentStack.addArrangedSubview(heroCard)
+        contentStack.addArrangedSubview(focusTimerCard)
+        contentStack.addArrangedSubview(scheduleHeader)
+        contentStack.addArrangedSubview(listCard)
+        contentStack.addArrangedSubview(emptyCard)
+        contentStack.setCustomSpacing(Theme.Spacing.xl, after: scheduleHeader)
+
+        buildHeroCard()
+
+        listCard.clipsToBounds = true
+        listCard.content.addSubview(listStack)
+        listStack.snp.makeConstraints { make in
             make.edges.equalToSuperview()
-            make.width.equalToSuperview()
         }
 
-        headerView.snp.makeConstraints { make in
-            make.top.equalToSuperview().offset(Theme.Spacing.lg)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.lg)
-            make.height.equalTo(60)
+        emptyCard.content.addSubview(emptyState)
+        emptyState.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
+        }
+        emptyCard.isHidden = true
+
+        focusTimerCard.onSessionCompleted = { [weak self] minutes in
+            self?.viewModel.recordFocusSession(minutes: minutes)
+            self?.updateUI()
+        }
+    }
+
+    private func buildHeroCard() {
+        let notePill = UIView()
+        notePill.backgroundColor = Theme.Colors.primary.withAlphaComponent(0.12)
+        notePill.layer.cornerRadius = 9
+        notePill.layer.cornerCurve = .continuous
+        notePill.addSubview(heroNote)
+        heroNote.snp.makeConstraints { make in
+            make.edges.equalToSuperview().inset(UIEdgeInsets(top: 3, left: 8, bottom: 3, right: 8))
         }
 
-        dateLabel.snp.makeConstraints { make in
-            make.top.leading.equalToSuperview()
-        }
+        let eyebrowRow = UIStackView(arrangedSubviews: [heroEyebrow, UIView(), notePill])
+        eyebrowRow.axis = .horizontal
+        eyebrowRow.alignment = .center
 
-        dayLabel.snp.makeConstraints { make in
-            make.top.equalTo(dateLabel.snp.bottom).offset(Theme.Spacing.xs)
-            make.leading.equalToSuperview()
+        let ringWrapper = UIView()
+        ringWrapper.addSubview(energyRing)
+        energyRing.snp.makeConstraints { make in
+            make.center.equalToSuperview()
         }
+        ringWrapper.snp.makeConstraints { $0.height.equalTo(150) }
 
-        addButton.snp.makeConstraints { make in
-            make.centerY.equalToSuperview()
-            make.trailing.equalToSuperview()
-            make.size.equalTo(44)
-        }
+        let divider = HairlineView()
 
-        energyRingView.snp.makeConstraints { make in
-            make.top.equalTo(headerView.snp.bottom).offset(Theme.Spacing.lg)
-            make.centerX.equalToSuperview()
-            make.size.equalTo(180)
-        }
+        let stack = UIStackView(arrangedSubviews: [eyebrowRow, ringWrapper, divider, statsRow])
+        stack.axis = .vertical
+        stack.spacing = Theme.Spacing.md
 
-        focusTimerCard.snp.makeConstraints { make in
-            make.top.equalTo(energyRingView.snp.bottom).offset(Theme.Spacing.lg)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.lg)
-            make.height.equalTo(100)
-        }
-
-        taskSectionLabel.snp.makeConstraints { make in
-            make.top.equalTo(focusTimerCard.snp.bottom).offset(Theme.Spacing.xl)
-            make.leading.equalToSuperview().offset(Theme.Spacing.lg)
-        }
-
-        taskStackView.snp.makeConstraints { make in
-            make.top.equalTo(taskSectionLabel.snp.bottom).offset(Theme.Spacing.md)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.lg)
-            make.bottom.equalToSuperview().offset(-Theme.Spacing.xxl)
-        }
-
-        emptyStateLabel.snp.makeConstraints { make in
-            make.center.equalTo(taskStackView)
+        heroCard.content.addSubview(stack)
+        stack.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
         }
     }
 
@@ -189,46 +189,112 @@ class TodayViewController: UIViewController {
 
     private func updateDateHeader() {
         let formatter = DateFormatter()
-        formatter.dateFormat = "MMMM d, yyyy"
-        dateLabel.text = formatter.string(from: Date())
-
-        let dayFormatter = DateFormatter()
-        dayFormatter.dateFormat = "EEEE"
-        dayLabel.text = dayFormatter.string(from: Date())
+        formatter.dateFormat = "EEEE, MMM d"
+        header.eyebrowLabel.attributedText = UIFactory.eyebrow(formatter.string(from: Date())).attributedText
+        title = "Today"
     }
 
     private func updateUI() {
         let schedule = viewModel.dailySchedule
+        let stats = viewModel.getTodayStats()
 
-        energyRingView.setEnergyLevel(schedule.energyLevel)
+        energyRing.setEnergyLevel(schedule.energyLevel)
+        focusTimerCard.configure(task: viewModel.nextTaskToFocus())
 
-        taskStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let remaining = max(0, stats.total - stats.completed)
+        statsRow.update([
+            ("\(stats.completed)/\(stats.total)", "Done"),
+            (stats.focusMinutes > 0 ? "\(stats.focusMinutes)m" : "0m", "Focus"),
+            ("\(remaining)", remaining == 1 ? "Task left" : "Tasks left")
+        ])
 
-        if schedule.taskBlocks.isEmpty {
-            emptyStateLabel.isHidden = false
-            taskStackView.isHidden = true
+        if stats.total == 0 {
+            heroNote.text = "Fresh start"
+        } else if remaining == 0 {
+            heroNote.text = "All done"
         } else {
-            emptyStateLabel.isHidden = true
-            taskStackView.isHidden = false
-
-            for block in schedule.taskBlocks {
-                let card = TaskBlockCard(taskBlock: block)
-                card.onComplete = { [weak self] in
-                    self?.viewModel.completeTask(block.id)
-                    self?.updateUI()
-                }
-                card.onDefer = { [weak self] in
-                    self?.viewModel.deferTask(block.id)
-                    self?.updateUI()
-                }
-                taskStackView.addArrangedSubview(card)
-            }
+            heroNote.text = "\(Int(schedule.completionRate * 100))% done"
         }
+
+        let totalMinutes = schedule.taskBlocks
+            .filter { $0.task.status != .completed }
+            .reduce(0) { minutes, block in
+                minutes + Int(block.endTime.timeIntervalSince(block.startTime) / 60)
+            }
+        scheduleHeader.setSubtitle(
+            schedule.taskBlocks.isEmpty
+            ? "Nothing scheduled"
+            : "\(schedule.taskBlocks.count) tasks · \(formattedMinutes(totalMinutes)) planned"
+        )
+
+        rebuildRows()
+    }
+
+    private func rebuildRows() {
+        listStack.arrangedSubviews.forEach {
+            listStack.removeArrangedSubview($0)
+            $0.removeFromSuperview()
+        }
+
+        let blocks = viewModel.dailySchedule.taskBlocks
+        listCard.isHidden = blocks.isEmpty
+        emptyCard.isHidden = !blocks.isEmpty
+
+        for (index, block) in blocks.enumerated() {
+            if index > 0 {
+                let divider = HairlineView()
+                let wrapper = UIView()
+                wrapper.addSubview(divider)
+                divider.snp.makeConstraints { make in
+                    make.leading.trailing.equalToSuperview().inset(Theme.Spacing.md)
+                    make.top.bottom.equalToSuperview()
+                }
+                listStack.addArrangedSubview(wrapper)
+            }
+
+            let row = TaskBlockCard(taskBlock: block)
+            row.onComplete = { [weak self] in
+                self?.viewModel.completeTask(block.id)
+                self?.updateUI()
+            }
+            row.onDefer = { [weak self] in
+                self?.viewModel.deferTask(block.id)
+                self?.updateUI()
+            }
+
+            let padded = UIView()
+            padded.addSubview(row)
+            row.snp.makeConstraints { make in
+                make.edges.equalToSuperview().inset(
+                    UIEdgeInsets(top: 12, left: Theme.Spacing.md, bottom: 12, right: Theme.Spacing.md)
+                )
+            }
+            listStack.addArrangedSubview(padded)
+        }
+    }
+
+    private func formattedMinutes(_ minutes: Int) -> String {
+        if minutes >= 60 {
+            let hours = minutes / 60
+            let rest = minutes % 60
+            return rest == 0 ? "\(hours)h" : "\(hours)h \(rest)m"
+        }
+        return "\(minutes)m"
     }
 
     // MARK: - Actions
 
+    @objc private func settingsTapped() {
+        HapticManager.shared.selection()
+        let settings = SettingsViewController()
+        settings.isModal = true
+        let nav = UINavigationController(rootViewController: settings)
+        nav.navigationBar.isHidden = true
+        present(nav, animated: true)
+    }
+
     @objc private func addTaskTapped() {
+        HapticManager.shared.impact(.light)
         let addVC = AddTaskViewController()
         addVC.onTaskAdded = { [weak self] in
             self?.loadData()

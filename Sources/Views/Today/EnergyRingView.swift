@@ -1,14 +1,24 @@
 import UIKit
 import SnapKit
 
-class EnergyRingView: UIView {
+/// The big energy ring: a conic emerald sweep under a rounded numeral, the
+/// same shape language as VitaMind's vitality ring.
+final class EnergyRingView: UIView {
 
-    private let ringLayer = CAShapeLayer()
     private let trackLayer = CAShapeLayer()
-    private let percentLabel = UILabel()
-    private let titleLabel = UILabel()
+    private let gradientLayer = CAGradientLayer()
+    private let ringMask = CAShapeLayer()
+
+    private let percentLabel = UIFactory.label(
+        font: Theme.Typography.statNumber(40),
+        color: Theme.Colors.textPrimary,
+        alignment: .center
+    )
+    private let captionLabel = UIFactory.eyebrow("Energy", color: Theme.Colors.textSecondary)
 
     private var currentEnergy: Int = 70
+    private let lineWidth: CGFloat = 15
+    private var lastLayoutSize: CGSize = .zero
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -21,54 +31,85 @@ class EnergyRingView: UIView {
     }
 
     private func setupUI() {
-        // Track layer (background ring)
+        backgroundColor = .clear
+
         trackLayer.fillColor = UIColor.clear.cgColor
-        trackLayer.strokeColor = Theme.Colors.bgTertiary.cgColor
-        trackLayer.lineWidth = 12
+        trackLayer.strokeColor = Theme.Colors.surfaceSunken.cgColor
+        trackLayer.lineWidth = lineWidth
         trackLayer.lineCap = .round
         layer.addSublayer(trackLayer)
 
-        // Ring layer (progress)
-        ringLayer.fillColor = UIColor.clear.cgColor
-        ringLayer.strokeColor = Theme.Colors.accentPrimary.cgColor
-        ringLayer.lineWidth = 12
-        ringLayer.lineCap = .round
-        ringLayer.strokeEnd = 0.75
-        layer.addSublayer(ringLayer)
+        gradientLayer.type = .conic
+        gradientLayer.colors = [
+            Theme.Colors.primary.cgColor,
+            Theme.Colors.primaryBright.cgColor,
+            Theme.Colors.dataTeal.cgColor,
+            Theme.Colors.primary.cgColor
+        ]
+        gradientLayer.locations = [0, 0.4, 0.72, 1]
+        gradientLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
+        gradientLayer.endPoint = CGPoint(x: 1, y: 1)
 
-        percentLabel.text = "75%"
-        percentLabel.font = .monospacedSystemFont(ofSize: 36, weight: .bold)
-        percentLabel.textColor = Theme.Colors.txtPrimary
-        percentLabel.textAlignment = .center
+        ringMask.fillColor = UIColor.clear.cgColor
+        ringMask.strokeColor = UIColor.black.cgColor
+        ringMask.lineWidth = lineWidth
+        ringMask.lineCap = .round
+        ringMask.strokeEnd = 0
+        gradientLayer.mask = ringMask
+        layer.addSublayer(gradientLayer)
+
+        percentLabel.text = "70%"
         percentLabel.accessibilityTraits = .updatesFrequently
-        percentLabel.isAccessibilityElement = true
-        percentLabel.accessibilityLabel = "Energy level, 75 percent"
-
-        titleLabel.text = "Energy Level"
-        titleLabel.font = Theme.Typography.caption()
-        titleLabel.textColor = Theme.Colors.txtSecondary
-        titleLabel.textAlignment = .center
-        titleLabel.isAccessibilityElement = true
-        titleLabel.accessibilityLabel = "Energy Level"
+        percentLabel.adjustsFontSizeToFitWidth = true
+        percentLabel.minimumScaleFactor = 0.6
+        captionLabel.textAlignment = .center
 
         addSubview(percentLabel)
-        addSubview(titleLabel)
+        addSubview(captionLabel)
 
         percentLabel.snp.makeConstraints { make in
-            make.center.equalToSuperview()
+            make.centerX.equalToSuperview()
+            make.centerY.equalToSuperview().offset(-6)
+            make.leading.trailing.equalToSuperview().inset(22)
         }
 
-        titleLabel.snp.makeConstraints { make in
-            make.top.equalTo(percentLabel.snp.bottom).offset(4)
+        captionLabel.snp.makeConstraints { make in
+            make.top.equalTo(percentLabel.snp.bottom).offset(1)
             make.centerX.equalToSuperview()
         }
+
+        snp.makeConstraints { $0.width.height.equalTo(150) }
+        isAccessibilityElement = true
+        accessibilityLabel = "Energy level, 70 percent"
+
+        refreshColors()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (ring: EnergyRingView, _) in
+            ring.refreshColors()
+        }
+    }
+
+    private func refreshColors() {
+        trackLayer.strokeColor = Theme.Colors.surfaceSunken.cgColor
+        gradientLayer.colors = [
+            Theme.Colors.primary.cgColor,
+            Theme.Colors.primaryBright.cgColor,
+            Theme.Colors.dataTeal.cgColor,
+            Theme.Colors.primary.cgColor
+        ]
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        guard bounds.size != lastLayoutSize, bounds.width > 0 else { return }
+        lastLayoutSize = bounds.size
+
+        gradientLayer.frame = bounds
+        ringMask.frame = bounds
+
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
-        let radius = min(bounds.width, bounds.height) / 2 - 12
+        let radius = min(bounds.width, bounds.height) / 2 - lineWidth / 2
+        guard radius > 0 else { return }
 
         let path = UIBezierPath(
             arcCenter: center,
@@ -77,31 +118,35 @@ class EnergyRingView: UIView {
             endAngle: .pi * 1.5,
             clockwise: true
         )
-
         trackLayer.path = path.cgPath
-        ringLayer.path = path.cgPath
+        trackLayer.frame = bounds
+        ringMask.path = path.cgPath
+
+        applyStroke(animated: false)
     }
 
     func setEnergyLevel(_ level: Int) {
         currentEnergy = min(100, max(0, level))
         percentLabel.text = "\(currentEnergy)%"
-        percentLabel.accessibilityLabel = "Energy level, \(currentEnergy) percent"
+        accessibilityLabel = "Energy level, \(currentEnergy) percent"
+        applyStroke(animated: true)
+    }
 
-        let animation = CABasicAnimation(keyPath: "strokeEnd")
-        animation.fromValue = ringLayer.strokeEnd
-        animation.toValue = CGFloat(currentEnergy) / 100.0
-        animation.duration = 0.5
-        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        ringLayer.strokeEnd = CGFloat(currentEnergy) / 100.0
-        ringLayer.add(animation, forKey: "strokeEnd")
-
-        // Change color based on energy level
-        if currentEnergy >= 70 {
-            ringLayer.strokeColor = Theme.Colors.success.cgColor
-        } else if currentEnergy >= 40 {
-            ringLayer.strokeColor = Theme.Colors.accentPrimary.cgColor
+    private func applyStroke(animated: Bool) {
+        let target = CGFloat(currentEnergy) / 100.0
+        if animated {
+            let animation = CABasicAnimation(keyPath: "strokeEnd")
+            animation.fromValue = ringMask.strokeEnd
+            animation.toValue = target
+            animation.duration = 0.8
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ringMask.strokeEnd = target
+            ringMask.add(animation, forKey: "strokeEnd")
         } else {
-            ringLayer.strokeColor = Theme.Colors.warning.cgColor
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            ringMask.strokeEnd = target
+            CATransaction.commit()
         }
     }
 }

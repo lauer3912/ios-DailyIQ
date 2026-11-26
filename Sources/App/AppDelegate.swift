@@ -46,24 +46,28 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     // MARK: - Appearance
 
     private func configureAppearance() {
-        // Navigation Bar
+        // Navigation Bar — system chrome, one emerald tint.
         let navBarAppearance = UINavigationBarAppearance()
-        navBarAppearance.configureWithOpaqueBackground()
-        navBarAppearance.backgroundColor = Theme.Colors.backgroundPrimary
-        navBarAppearance.titleTextAttributes = [.foregroundColor: Theme.Colors.textPrimary]
-        navBarAppearance.largeTitleTextAttributes = [.foregroundColor: Theme.Colors.textPrimary]
+        navBarAppearance.configureWithDefaultBackground()
+        navBarAppearance.titleTextAttributes = [
+            .foregroundColor: Theme.Colors.textPrimary,
+            .font: Theme.Typography.heading3()
+        ]
+        navBarAppearance.largeTitleTextAttributes = [
+            .foregroundColor: Theme.Colors.textPrimary,
+            .font: Theme.Typography.heading1()
+        ]
         UINavigationBar.appearance().standardAppearance = navBarAppearance
         UINavigationBar.appearance().scrollEdgeAppearance = navBarAppearance
         UINavigationBar.appearance().compactAppearance = navBarAppearance
-        UINavigationBar.appearance().tintColor = Theme.Colors.accentPrimary
+        UINavigationBar.appearance().tintColor = Theme.Colors.primary
 
         // Tab Bar
         let tabBarAppearance = UITabBarAppearance()
-        tabBarAppearance.configureWithOpaqueBackground()
-        tabBarAppearance.backgroundColor = Theme.Colors.backgroundPrimary
+        tabBarAppearance.configureWithDefaultBackground()
         UITabBar.appearance().standardAppearance = tabBarAppearance
         UITabBar.appearance().scrollEdgeAppearance = tabBarAppearance
-        UITabBar.appearance().tintColor = Theme.Colors.accentPrimary
+        UITabBar.appearance().tintColor = Theme.Colors.primary
     }
 
     // MARK: - Notifications

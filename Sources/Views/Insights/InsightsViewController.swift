@@ -1,32 +1,47 @@
 import UIKit
 import SnapKit
 
-class InsightsViewController: UIViewController {
+// MARK: - Insights
+//
+// The score, the week, focus numbers and what unlocks next — one grouped page.
+
+final class InsightsViewController: UIViewController {
 
     private let insightsService = InsightsService.shared
 
-    private lazy var headerLabel: UILabel = {
-        let label = UILabel()
-        label.text = "Insights"
-        label.font = Theme.Typography.heading1()
-        label.textColor = Theme.Colors.txtPrimary
-        label.accessibilityTraits = .header
-        label.isAccessibilityElement = true
-        return label
-    }()
+    private let header = ScreenHeaderView(title: "Insights", eyebrow: "This week")
+    private let scrollView = UIScrollView()
+    private let contentStack = UIStackView()
 
-    private lazy var scrollView: UIScrollView = {
-        let sv = UIScrollView()
-        sv.showsVerticalScrollIndicator = false
-        return sv
-    }()
+    private let weeklyCard = CardView()
+    private let focusCard = CardView()
+    private let achievementsCard = CardView()
+    private let aiCard = CardView()
 
-    private lazy var contentStack: UIStackView = {
-        let sv = UIStackView()
-        sv.axis = .vertical
-        sv.spacing = Theme.Spacing.lg
-        return sv
-    }()
+    private let scoreLabel = UIFactory.label(font: Theme.Typography.statNumber(56), color: Theme.Colors.textPrimary)
+    private let scoreSuffix = UIFactory.label(font: Theme.Typography.heading3(), color: Theme.Colors.textSecondary)
+    private let scoreCaption = UIFactory.label(
+        "Completion rate",
+        font: Theme.Typography.caption(),
+        color: Theme.Colors.textSecondary
+    )
+    private let bestDayLabel = UIFactory.label(
+        "—",
+        font: Theme.Typography.heading3(),
+        color: Theme.Colors.textPrimary,
+        alignment: .right
+    )
+    private let weeklyProgress = ProgressCapsule(height: 8)
+    private let weeklyStats = StatRowView(values: [("0", "Done"), ("0h", "Focus"), ("0%", "Rate")])
+
+    private let focusGrid = UIStackView()
+    private let streakLabel = UIFactory.label(
+        "0 days",
+        font: Theme.Typography.statNumber(20),
+        color: Theme.Colors.textPrimary
+    )
+    private let achievementStack = UIStackView()
+    private let aiStack = UIStackView()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -39,360 +54,346 @@ class InsightsViewController: UIViewController {
         loadInsights()
     }
 
+    // MARK: - Setup
+
     private func setupUI() {
         view.backgroundColor = Theme.Colors.bgPrimary
 
-        [headerLabel, scrollView].forEach { view.addSubview($0) }
+        view.addSubview(scrollView)
         scrollView.addSubview(contentStack)
-
-        headerLabel.snp.makeConstraints { make in
-            make.top.equalTo(view.safeAreaLayoutGuide).offset(Theme.Spacing.lg)
-            make.leading.equalToSuperview().offset(Theme.Spacing.lg)
-        }
+        scrollView.showsVerticalScrollIndicator = false
 
         scrollView.snp.makeConstraints { make in
-            make.top.equalTo(headerLabel.snp.bottom).offset(Theme.Spacing.lg)
-            make.leading.trailing.bottom.equalToSuperview()
+            make.edges.equalToSuperview()
         }
 
+        contentStack.axis = .vertical
+        contentStack.spacing = Theme.Spacing.lg
         contentStack.snp.makeConstraints { make in
-            make.edges.equalToSuperview().inset(Theme.Spacing.lg)
-            make.width.equalToSuperview().offset(-Theme.Spacing.lg * 2)
+            make.top.equalTo(scrollView.contentLayoutGuide.snp.top).offset(Theme.Spacing.md)
+            make.bottom.equalTo(scrollView.contentLayoutGuide.snp.bottom).offset(-Theme.Spacing.xxl)
+            make.leading.equalTo(scrollView.contentLayoutGuide.snp.leading).offset(Theme.Spacing.page)
+            make.trailing.equalTo(scrollView.contentLayoutGuide.snp.trailing).offset(-Theme.Spacing.page)
+            make.width.equalTo(scrollView.frameLayoutGuide).offset(-Theme.Spacing.page * 2)
+        }
+
+        contentStack.addArrangedSubview(header)
+        contentStack.addArrangedSubview(weeklyCard)
+        contentStack.addArrangedSubview(focusCard)
+        contentStack.addArrangedSubview(achievementsCard)
+        contentStack.addArrangedSubview(aiCard)
+
+        buildWeeklyCard()
+        buildFocusCard()
+        buildAchievementsCard()
+        buildAICard()
+    }
+
+    private func buildWeeklyCard() {
+        let eyebrow = UIFactory.eyebrow("Weekly score")
+
+        scoreSuffix.text = "/ 100"
+        let scoreRow = UIStackView(arrangedSubviews: [scoreLabel, scoreSuffix, UIView()])
+        scoreRow.axis = .horizontal
+        scoreRow.alignment = .bottom
+        scoreRow.spacing = 4
+
+        let bestCaption = UIFactory.label(
+            "Best day",
+            font: Theme.Typography.caption(),
+            color: Theme.Colors.textSecondary,
+            alignment: .right
+        )
+        let bestColumn = UIStackView(arrangedSubviews: [bestDayLabel, bestCaption])
+        bestColumn.axis = .vertical
+        bestColumn.spacing = 0
+        bestColumn.alignment = .trailing
+
+        let topRow = UIStackView(arrangedSubviews: [scoreRow, bestColumn])
+        topRow.axis = .horizontal
+        topRow.alignment = .bottom
+
+        let captionRow = UIStackView(arrangedSubviews: [scoreCaption, UIView()])
+        captionRow.axis = .horizontal
+
+        let divider = HairlineView()
+
+        let stack = UIStackView(arrangedSubviews: [
+            eyebrow, topRow, captionRow, weeklyProgress, divider, weeklyStats
+        ])
+        stack.axis = .vertical
+        stack.spacing = Theme.Spacing.md
+        stack.setCustomSpacing(Theme.Spacing.xs, after: topRow)
+
+        weeklyCard.content.addSubview(stack)
+        stack.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
         }
     }
+
+    private func buildFocusCard() {
+        let title = UIFactory.label("Focus", font: Theme.Typography.heading2(), color: Theme.Colors.textPrimary)
+        title.accessibilityTraits = .header
+
+        focusGrid.axis = .vertical
+        focusGrid.spacing = Theme.Spacing.sm
+
+        let streakBadge = IconBadgeView(symbol: "flame.fill", tint: Theme.Colors.dataOrange, size: 34)
+        let streakCaption = UIFactory.label(
+            "Current streak",
+            font: Theme.Typography.caption(),
+            color: Theme.Colors.textSecondary
+        )
+        let streakTextColumn = UIStackView(arrangedSubviews: [streakLabel, streakCaption])
+        streakTextColumn.axis = .vertical
+        streakTextColumn.spacing = 0
+
+        let streakRow = UIStackView(arrangedSubviews: [streakBadge, streakTextColumn, UIView()])
+        streakRow.axis = .horizontal
+        streakRow.spacing = Theme.Spacing.md
+        streakRow.alignment = .center
+
+        let divider = HairlineView()
+
+        let stack = UIStackView(arrangedSubviews: [title, focusGrid, divider, streakRow])
+        stack.axis = .vertical
+        stack.spacing = Theme.Spacing.md
+
+        focusCard.content.addSubview(stack)
+        stack.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
+        }
+    }
+
+    private func buildAchievementsCard() {
+        let title = UIFactory.label("Achievements", font: Theme.Typography.heading2(), color: Theme.Colors.textPrimary)
+        title.accessibilityTraits = .header
+
+        achievementStack.axis = .vertical
+        achievementStack.spacing = Theme.Spacing.md
+
+        let stack = UIStackView(arrangedSubviews: [title, achievementStack])
+        stack.axis = .vertical
+        stack.spacing = Theme.Spacing.md
+
+        achievementsCard.content.addSubview(stack)
+        stack.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
+        }
+    }
+
+    private func buildAICard() {
+        aiCard.applyTint(Theme.Colors.primary, alpha: 0.10)
+        aiCard.layer.borderWidth = 1
+        aiCard.layer.borderColor = Theme.Colors.primary.withAlphaComponent(0.18).cgColor
+
+        let title = UIFactory.eyebrow("AI insights", color: Theme.Colors.primary)
+        aiStack.axis = .vertical
+        aiStack.spacing = Theme.Spacing.md
+
+        let stack = UIStackView(arrangedSubviews: [title, aiStack])
+        stack.axis = .vertical
+        stack.spacing = Theme.Spacing.md
+
+        aiCard.content.addSubview(stack)
+        stack.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
+        }
+    }
+
+    // MARK: - Data
 
     private func loadInsights() {
-        // Clear existing views
-        contentStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let summary = insightsService.getWeeklySummary()
+        let focus = insightsService.getFocusStats()
 
-        // Weekly summary card
-        let weeklySummary = insightsService.getWeeklySummary()
-        let weeklyCard = createWeeklySummaryCard(summary: weeklySummary)
-        contentStack.addArrangedSubview(weeklyCard)
+        scoreLabel.text = "\(summary.productivityScore)"
+        scoreLabel.accessibilityLabel = "Weekly score \(summary.productivityScore) out of 100"
+        bestDayLabel.text = summary.bestDay
+        weeklyProgress.progress = summary.completionRate
+        weeklyStats.update([
+            ("\(summary.tasksCompleted)", "Done"),
+            (String(format: "%.1fh", summary.focusHours), "Focus"),
+            ("\(Int(summary.completionRate * 100))%", "Rate")
+        ])
 
-        // Focus stats card
-        let focusStats = insightsService.getFocusStats()
-        let focusCard = createFocusStatsCard(stats: focusStats)
-        contentStack.addArrangedSubview(focusCard)
+        rebuildFocusGrid(focus)
+        streakLabel.text = "\(focus.streak) \(focus.streak == 1 ? "day" : "days")"
 
-        // Achievement badges
-        let achievements = insightsService.getAchievements()
-        let achievementsCard = createAchievementsCard(achievements: achievements)
-        contentStack.addArrangedSubview(achievementsCard)
-
-        // AI insights card
-        let aiInsights = insightsService.generateAIInsights()
-        if !aiInsights.isEmpty {
-            let aiCard = createAIInsightsCard(insights: aiInsights)
-            contentStack.addArrangedSubview(aiCard)
-        }
+        rebuildAchievements()
+        rebuildAIInsights()
     }
 
-    // MARK: - Card Creation
+    private func rebuildFocusGrid(_ stats: InsightsService.FocusStats) {
+        focusGrid.arrangedSubviews.forEach {
+            focusGrid.removeArrangedSubview($0)
+            $0.removeFromSuperview()
+        }
 
-    private func createWeeklySummaryCard(summary: InsightsService.WeeklySummary) -> UIView {
-        let card = UIView()
-        card.backgroundColor = Theme.Colors.bgSecondary
-        card.layer.cornerRadius = Theme.CornerRadius.card
-
-        let titleLabel = UILabel()
-        titleLabel.text = "Weekly Summary"
-        titleLabel.font = Theme.Typography.heading2()
-        titleLabel.textColor = Theme.Colors.txtPrimary
-        titleLabel.accessibilityTraits = .header
-        titleLabel.isAccessibilityElement = true
-        titleLabel.accessibilityLabel = "Weekly Summary"
-
-        let items: [(String, String)] = [
-            ("Tasks Completed", "\(summary.tasksCompleted)"),
-            ("Focus Hours", String(format: "%.1f", summary.focusHours)),
-            ("Productivity Score", "\(summary.productivityScore)/100"),
-            ("Best Day", summary.bestDay),
-            ("Completion Rate", "\(Int(summary.completionRate * 100))%"),
+        let peak = stats.peakHour.map { "\($0):00" } ?? "—"
+        let tiles: [(String, String, String, UIColor)] = [
+            ("Today", "\(stats.todayMinutes)m", "sun.max.fill", Theme.Colors.dataOrange),
+            ("This week", formatted(stats.weekMinutes), "calendar", Theme.Colors.dataIndigo),
+            ("Daily average", "\(Int(stats.avgDailyMinutes))m", "chart.bar.fill", Theme.Colors.dataTeal),
+            ("Peak hour", peak, "clock.fill", Theme.Colors.dataPurple)
         ]
 
-        let itemsStack = UIStackView()
-        itemsStack.axis = .vertical
-        itemsStack.spacing = Theme.Spacing.sm
+        for pair in stride(from: 0, to: tiles.count, by: 2) {
+            let row = UIStackView()
+            row.axis = .horizontal
+            row.spacing = Theme.Spacing.sm
+            row.distribution = .fillEqually
 
-        for (label, value) in items {
-            let row = createStatRow(label: label, value: value)
-            itemsStack.addArrangedSubview(row)
-        }
-
-        card.addSubview(titleLabel)
-        card.addSubview(itemsStack)
-
-        titleLabel.snp.makeConstraints { make in
-            make.top.leading.equalToSuperview().offset(Theme.Spacing.md)
-        }
-
-        itemsStack.snp.makeConstraints { make in
-            make.top.equalTo(titleLabel.snp.bottom).offset(Theme.Spacing.md)
-            make.leading.trailing.bottom.equalToSuperview().inset(Theme.Spacing.md)
-        }
-
-        return card
-    }
-
-    private func createFocusStatsCard(stats: InsightsService.FocusStats) -> UIView {
-        let card = UIView()
-        card.backgroundColor = Theme.Colors.bgSecondary
-        card.layer.cornerRadius = Theme.CornerRadius.card
-
-        let titleLabel = UILabel()
-        titleLabel.text = "Focus Statistics"
-        titleLabel.font = Theme.Typography.heading2()
-        titleLabel.textColor = Theme.Colors.txtPrimary
-        titleLabel.accessibilityTraits = .header
-        titleLabel.isAccessibilityElement = true
-        titleLabel.accessibilityLabel = "Focus Statistics"
-
-        let items: [(String, String)] = [
-            ("Today's Focus", "\(stats.todayMinutes) min"),
-            ("Weekly Total", "\(stats.weekMinutes) min"),
-            ("Daily Average", "\(Int(stats.avgDailyMinutes)) min"),
-            ("Current Streak", "\(stats.streak) days"),
-            ("Peak Hour", "\(stats.peakHour):00"),
-        ]
-
-        let itemsStack = UIStackView()
-        itemsStack.axis = .vertical
-        itemsStack.spacing = Theme.Spacing.sm
-
-        for (label, value) in items {
-            let row = createStatRow(label: label, value: value)
-            itemsStack.addArrangedSubview(row)
-        }
-
-        card.addSubview(titleLabel)
-        card.addSubview(itemsStack)
-
-        titleLabel.snp.makeConstraints { make in
-            make.top.leading.equalToSuperview().offset(Theme.Spacing.md)
-        }
-
-        itemsStack.snp.makeConstraints { make in
-            make.top.equalTo(titleLabel.snp.bottom).offset(Theme.Spacing.md)
-            make.leading.trailing.bottom.equalToSuperview().inset(Theme.Spacing.md)
-        }
-
-        return card
-    }
-
-    private func createAchievementsCard(achievements: [InsightsService.Achievement]) -> UIView {
-        let card = UIView()
-        card.backgroundColor = Theme.Colors.bgSecondary
-        card.layer.cornerRadius = Theme.CornerRadius.card
-
-        let titleLabel = UILabel()
-        titleLabel.text = "Achievements"
-        titleLabel.font = Theme.Typography.heading2()
-        titleLabel.textColor = Theme.Colors.txtPrimary
-        titleLabel.accessibilityTraits = .header
-        titleLabel.isAccessibilityElement = true
-        titleLabel.accessibilityLabel = "Achievements"
-
-        let badgesStack = UIStackView()
-        badgesStack.axis = .horizontal
-        badgesStack.spacing = Theme.Spacing.md
-        badgesStack.distribution = .fillEqually
-
-        for achievement in achievements {
-            let badge = createBadgeView(achievement: achievement)
-            badgesStack.addArrangedSubview(badge)
-        }
-
-        card.addSubview(titleLabel)
-        card.addSubview(badgesStack)
-
-        titleLabel.snp.makeConstraints { make in
-            make.top.leading.equalToSuperview().offset(Theme.Spacing.md)
-        }
-
-        badgesStack.snp.makeConstraints { make in
-            make.top.equalTo(titleLabel.snp.bottom).offset(Theme.Spacing.md)
-            make.leading.trailing.bottom.equalToSuperview().inset(Theme.Spacing.md)
-            make.height.equalTo(80)
-        }
-
-        return card
-    }
-
-    private func createBadgeView(achievement: InsightsService.Achievement) -> UIView {
-        let badge = UIView()
-        badge.backgroundColor = achievement.unlocked ? Theme.Colors.accentPrimary.withAlphaComponent(0.2) : Theme.Colors.bgTertiary
-        badge.layer.cornerRadius = Theme.CornerRadius.small
-
-        let iconLabel = UILabel()
-        iconLabel.text = {
-            switch achievement.iconName {
-            case "star.fill": return "⭐"
-            case "flame.fill": return "🔥"
-            case "chart.line.uptrend.xyaxis": return "📈"
-            case "brain.head.profile": return "🧠"
-            case "bolt.fill": return "⚡"
-            case "clock.fill": return "⏰"
-            case "checkmark.circle.fill": return "✅"
-            case "trophy.fill": return "🏆"
-            default: return "🎯"
+            for tile in tiles[pair..<min(pair + 2, tiles.count)] {
+                row.addArrangedSubview(MetricTileView(
+                    title: tile.0,
+                    value: tile.1,
+                    symbol: tile.2,
+                    tint: tile.3
+                ))
             }
-        }()
-        iconLabel.font = .systemFont(ofSize: 24)
-        iconLabel.textAlignment = .center
-
-        let nameLabel = UILabel()
-        nameLabel.text = achievement.name
-        nameLabel.font = Theme.Typography.caption()
-        nameLabel.textColor = achievement.unlocked ? Theme.Colors.txtPrimary : Theme.Colors.txtTertiary
-        nameLabel.textAlignment = .center
-        nameLabel.numberOfLines = 2
-
-        badge.addSubview(iconLabel)
-        badge.addSubview(nameLabel)
-
-        iconLabel.snp.makeConstraints { make in
-            make.top.equalToSuperview().offset(Theme.Spacing.sm)
-            make.centerX.equalToSuperview()
+            focusGrid.addArrangedSubview(row)
         }
-
-        nameLabel.snp.makeConstraints { make in
-            make.top.equalTo(iconLabel.snp.bottom).offset(Theme.Spacing.xs)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.xs)
-            make.bottom.lessThanOrEqualToSuperview().offset(-Theme.Spacing.sm)
-        }
-
-        badge.isAccessibilityElement = true
-        badge.accessibilityLabel = "\(achievement.name): \(achievement.unlocked ? "Unlocked" : "Locked")"
-        badge.accessibilityHint = achievement.unlocked ? "Achieved" : "Not yet achieved"
-
-        return badge
     }
 
-    private func createAIInsightsCard(insights: [InsightsService.AIInsight]) -> UIView {
-        let card = UIView()
-        card.backgroundColor = Theme.Colors.accentPrimary.withAlphaComponent(0.1)
-        card.layer.cornerRadius = Theme.CornerRadius.card
-        card.layer.borderWidth = 1
-        card.layer.borderColor = Theme.Colors.accentPrimary.cgColor
+    private func rebuildAchievements() {
+        achievementStack.arrangedSubviews.forEach {
+            achievementStack.removeArrangedSubview($0)
+            $0.removeFromSuperview()
+        }
 
-        let titleLabel = UILabel()
-        titleLabel.text = "AI Insights"
-        titleLabel.font = Theme.Typography.heading2()
-        titleLabel.textColor = Theme.Colors.accentPrimary
-        titleLabel.accessibilityTraits = .header
-        titleLabel.isAccessibilityElement = true
-        titleLabel.accessibilityLabel = "AI Insights"
+        for achievement in insightsService.getAchievements() {
+            let tint = achievement.unlocked ? Theme.Colors.primary : Theme.Colors.textTertiary
+            let badge = IconBadgeView(
+                symbol: achievement.iconName,
+                tint: tint,
+                size: 34,
+                filled: achievement.unlocked
+            )
 
-        let insightsStack = UIStackView()
-        insightsStack.axis = .vertical
-        insightsStack.spacing = Theme.Spacing.md
+            let name = UIFactory.label(
+                achievement.name,
+                font: Theme.Typography.bodyBold(),
+                color: achievement.unlocked ? Theme.Colors.textPrimary : Theme.Colors.textSecondary
+            )
+            let detail = UIFactory.label(
+                achievement.description,
+                font: Theme.Typography.caption(),
+                color: Theme.Colors.textSecondary,
+                lines: 2
+            )
+
+            let textColumn = UIStackView(arrangedSubviews: [name, detail])
+            textColumn.axis = .vertical
+            textColumn.spacing = 1
+
+            let state = UIFactory.icon(
+                achievement.unlocked ? "checkmark.circle.fill" : "lock.fill",
+                size: 15,
+                tint: achievement.unlocked ? Theme.Colors.success : Theme.Colors.textTertiary
+            )
+
+            let row = UIStackView(arrangedSubviews: [badge, textColumn, UIView(), state])
+            row.axis = .horizontal
+            row.spacing = Theme.Spacing.md
+            row.alignment = .center
+            row.isAccessibilityElement = true
+            row.accessibilityLabel = "\(achievement.name): \(achievement.unlocked ? "Unlocked" : "Locked")"
+
+            achievementStack.addArrangedSubview(row)
+        }
+    }
+
+    private func rebuildAIInsights() {
+        aiStack.arrangedSubviews.forEach {
+            aiStack.removeArrangedSubview($0)
+            $0.removeFromSuperview()
+        }
+
+        let insights = insightsService.generateAIInsights()
+        aiCard.isHidden = insights.isEmpty
 
         for insight in insights {
-            let insightView = createInsightRow(insight: insight)
-            insightsStack.addArrangedSubview(insightView)
+            let symbol: String
+            switch insight.type {
+            case .productivity: symbol = "chart.line.uptrend.xyaxis"
+            case .energy: symbol = "bolt.fill"
+            case .goal: symbol = "target"
+            case .suggestion: symbol = "lightbulb.fill"
+            }
+
+            let badge = IconBadgeView(symbol: symbol, tint: Theme.Colors.primary, size: 32)
+            let title = UIFactory.label(insight.title, font: Theme.Typography.bodyBold(), color: Theme.Colors.textPrimary)
+            let detail = UIFactory.label(
+                insight.description,
+                font: Theme.Typography.caption(),
+                color: Theme.Colors.textSecondary,
+                lines: 0
+            )
+
+            let textColumn = UIStackView(arrangedSubviews: [title, detail])
+            textColumn.axis = .vertical
+            textColumn.spacing = 2
+
+            let row = UIStackView(arrangedSubviews: [badge, textColumn])
+            row.axis = .horizontal
+            row.spacing = Theme.Spacing.md
+            row.alignment = .top
+            row.isAccessibilityElement = true
+            row.accessibilityLabel = "\(insight.title): \(insight.description)"
+
+            aiStack.addArrangedSubview(row)
         }
-
-        card.addSubview(titleLabel)
-        card.addSubview(insightsStack)
-
-        titleLabel.snp.makeConstraints { make in
-            make.top.leading.equalToSuperview().offset(Theme.Spacing.md)
-        }
-
-        insightsStack.snp.makeConstraints { make in
-            make.top.equalTo(titleLabel.snp.bottom).offset(Theme.Spacing.md)
-            make.leading.trailing.bottom.equalToSuperview().inset(Theme.Spacing.md)
-        }
-
-        return card
     }
 
-    private func createInsightRow(insight: InsightsService.AIInsight) -> UIView {
-        let row = UIView()
+    private func formatted(_ minutes: Int) -> String {
+        minutes >= 60 ? String(format: "%.1fh", Double(minutes) / 60) : "\(minutes)m"
+    }
+}
 
-        let iconLabel = UILabel()
-        switch insight.type {
-        case .productivity: iconLabel.text = "📊"
-        case .energy: iconLabel.text = "⚡"
-        case .goal: iconLabel.text = "🎯"
-        case .suggestion: iconLabel.text = "💡"
-        }
-        iconLabel.font = .systemFont(ofSize: 20)
+// MARK: - Metric tile
 
-        let titleLabel = UILabel()
-        titleLabel.text = insight.title
-        titleLabel.font = Theme.Typography.body()
-        titleLabel.textColor = Theme.Colors.txtPrimary
-        titleLabel.accessibilityTraits = .header
+/// Small Health-style tile: tinted glyph, value and a label.
+private final class MetricTileView: UIView {
 
-        let descLabel = UILabel()
-        descLabel.text = insight.description
-        descLabel.font = Theme.Typography.caption()
-        descLabel.textColor = Theme.Colors.txtSecondary
-        descLabel.numberOfLines = 0
+    init(title: String, value: String, symbol: String, tint: UIColor) {
+        super.init(frame: .zero)
 
-        row.addSubview(iconLabel)
-        row.addSubview(titleLabel)
-        row.addSubview(descLabel)
+        backgroundColor = Theme.Colors.surfaceSunken
+        layer.cornerRadius = Theme.CornerRadius.button
+        layer.cornerCurve = .continuous
 
-        iconLabel.snp.makeConstraints { make in
-            make.leading.top.equalToSuperview()
-            make.size.equalTo(24)
-        }
+        let icon = UIFactory.icon(symbol, size: 12, tint: tint)
+        let titleLabel = UIFactory.label(title, font: Theme.Typography.caption(), color: Theme.Colors.textSecondary)
 
-        titleLabel.snp.makeConstraints { make in
-            make.leading.equalTo(iconLabel.snp.trailing).offset(Theme.Spacing.sm)
-            make.trailing.equalToSuperview()
-            make.top.equalToSuperview()
-        }
+        let titleRow = UIStackView(arrangedSubviews: [icon, titleLabel])
+        titleRow.axis = .horizontal
+        titleRow.spacing = 5
+        titleRow.alignment = .center
 
-        descLabel.snp.makeConstraints { make in
-            make.leading.equalTo(iconLabel.snp.trailing).offset(Theme.Spacing.sm)
-            make.trailing.equalToSuperview()
-            make.top.equalTo(titleLabel.snp.bottom).offset(Theme.Spacing.xs)
-            make.bottom.equalToSuperview()
+        let valueLabel = UIFactory.label(
+            value,
+            font: Theme.Typography.statNumber(24),
+            color: Theme.Colors.textPrimary
+        )
+        valueLabel.adjustsFontSizeToFitWidth = true
+        valueLabel.minimumScaleFactor = 0.6
+
+        let stack = UIStackView(arrangedSubviews: [titleRow, valueLabel])
+        stack.axis = .vertical
+        stack.spacing = 2
+        stack.alignment = .leading
+
+        addSubview(stack)
+        stack.snp.makeConstraints { make in
+            make.edges.equalToSuperview().inset(UIEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
         }
 
-        row.isAccessibilityElement = true
-        row.accessibilityLabel = "\(insight.title): \(insight.description)"
-
-        return row
+        isAccessibilityElement = true
+        accessibilityLabel = "\(title): \(value)"
     }
 
-    private func createStatRow(label: String, value: String) -> UIView {
-        let row = UIView()
-
-        let labelView = UILabel()
-        labelView.text = label
-        labelView.font = Theme.Typography.body()
-        labelView.textColor = Theme.Colors.txtSecondary
-        labelView.isAccessibilityElement = true
-        labelView.accessibilityLabel = "\(label): \(value)"
-
-        let valueView = UILabel()
-        valueView.text = value
-        valueView.font = Theme.Typography.mono()
-        valueView.textColor = Theme.Colors.txtPrimary
-        valueView.accessibilityTraits = .updatesFrequently
-        valueView.isAccessibilityElement = true
-        valueView.accessibilityLabel = "\(label): \(value)"
-
-        row.addSubview(labelView)
-        row.addSubview(valueView)
-
-        labelView.snp.makeConstraints { make in
-            make.leading.centerY.equalToSuperview()
-        }
-
-        valueView.snp.makeConstraints { make in
-            make.trailing.centerY.equalToSuperview()
-        }
-
-        row.snp.makeConstraints { make in
-            make.height.equalTo(32)
-        }
-
-        return row
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 }

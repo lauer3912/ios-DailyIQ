@@ -23,7 +23,8 @@ final class DataService {
     private let taskCategory = Expression<String>("category")
     private let taskEnergyRequired = Expression<Int>("energy_required")
     private let taskDueDate = Expression<Date?>("due_date")
-    private let taskRecurring = Expression<String?>("recurring")
+    private let taskRecurringFrequency = Expression<String?>("recurring_frequency")
+    private let taskRecurringInterval = Expression<Int?>("recurring_interval")
     private let taskStatus = Expression<String>("status")
     private let taskCreatedAt = Expression<Date>("created_at")
     private let taskCompletedAt = Expression<Date?>("completed_at")
@@ -61,7 +62,8 @@ final class DataService {
     private let insightCreatedAt = Expression<Date>("created_at")
     private let insightIsRead = Expression<Bool>("is_read")
 
-    // Settings
+    // Settings / statistics
+    private let settingsKey = Expression<String>("key")
     private let settingsData = Expression<Data>("settings_data")
 
     private init() {
@@ -90,7 +92,8 @@ final class DataService {
                 t.column(taskCategory)
                 t.column(taskEnergyRequired)
                 t.column(taskDueDate)
-                t.column(taskRecurring)
+                t.column(taskRecurringFrequency)
+                t.column(taskRecurringInterval)
                 t.column(taskStatus)
                 t.column(taskCreatedAt)
                 t.column(taskCompletedAt)
@@ -131,6 +134,22 @@ final class DataService {
                 t.column(insightCreatedAt)
                 t.column(insightIsRead)
             })
+
+            try db?.run(settings.create(ifNotExists: true) { t in
+                t.column(settingsKey, primaryKey: true)
+                t.column(settingsData)
+            })
+
+            try db?.run(statistics.create(ifNotExists: true) { t in
+                t.column(settingsKey, primaryKey: true)
+                t.column(settingsData)
+            })
+
+            // Databases created by an older version may miss columns the
+            // current code writes to (e.g. recurring_frequency).
+            if let db = db {
+                TaskSchema.migrate(db)
+            }
         } catch {
             print("Create tables error: \(error)")
         }
@@ -149,7 +168,8 @@ final class DataService {
                 taskCategory <- task.category.rawValue,
                 taskEnergyRequired <- task.energyRequired.rawValue,
                 taskDueDate <- task.dueDate,
-                taskRecurring <- task.recurring.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(data: $0, encoding: .utf8) },
+                taskRecurringFrequency <- task.recurring?.frequency.rawValue,
+                taskRecurringInterval <- task.recurring?.interval,
                 taskStatus <- task.status.rawValue,
                 taskCreatedAt <- task.createdAt,
                 taskCompletedAt <- task.completedAt
@@ -206,9 +226,10 @@ final class DataService {
         }
 
         var recurring: RecurringRule?
-        if let recurringStr = row[taskRecurring],
-           let data = recurringStr.data(using: .utf8) {
-            recurring = try? JSONDecoder().decode(RecurringRule.self, from: data)
+        if let freqStr = row[taskRecurringFrequency],
+           let frequency = RecurringRule.Frequency(rawValue: freqStr),
+           let interval = row[taskRecurringInterval] {
+            recurring = RecurringRule(frequency: frequency, interval: interval)
         }
 
         return Task(
@@ -455,7 +476,7 @@ final class DataService {
         do {
             if let data = try? JSONEncoder().encode(userSettings) {
                 let insert = settings.insert(or: .replace,
-                    Expression<String>("key") <- "user_settings",
+                    settingsKey <- "user_settings",
                     settingsData <- data
                 )
                 try db?.run(insert)
@@ -467,7 +488,7 @@ final class DataService {
 
     func getUserSettings() -> UserSettings {
         do {
-            let query = settings.filter(Expression<String>("key") == "user_settings")
+            let query = settings.filter(settingsKey == "user_settings")
             if let row = try db?.pluck(query) {
                 let data = row[settingsData]
                 return try JSONDecoder().decode(UserSettings.self, from: data)
@@ -485,7 +506,7 @@ final class DataService {
         do {
             if let data = try? JSONEncoder().encode(dailyStats) {
                 let insert = statistics.insert(or: .replace,
-                    Expression<String>("key") <- key,
+                    settingsKey <- key,
                     settingsData <- data
                 )
                 try db?.run(insert)
@@ -498,7 +519,7 @@ final class DataService {
     func getDailyStatistics(for date: Date) -> DailyStatistics? {
         let key = "stats_\(DailyStatistics.dateFormatter.string(from: date))"
         do {
-            let query = statistics.filter(Expression<String>("key") == key)
+            let query = statistics.filter(settingsKey == key)
             if let row = try db?.pluck(query) {
                 return try JSONDecoder().decode(DailyStatistics.self, from: row[settingsData])
             }

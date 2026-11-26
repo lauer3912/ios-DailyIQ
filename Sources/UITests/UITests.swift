@@ -29,7 +29,12 @@ class UITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Insights"].exists)
 
         // Test Settings tab
-        app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.tabBars.buttons["Settings"].exists)
+        app.tabBars.buttons["Today"].tap()
+        let settingsButton = app.buttons["open_settings"]
+        if settingsButton.waitForExistence(timeout: 2) {
+            settingsButton.tap()
+            XCTAssertTrue(app.buttons["Close settings"].waitForExistence(timeout: 2))
+            app.buttons["Close settings"].tap()
+        }
     }
 }

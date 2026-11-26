@@ -12,7 +12,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = (scene as? UIWindowScene) else { return }
 
         window = UIWindow(windowScene: windowScene)
+        window?.tintColor = Theme.Colors.primary
         window?.rootViewController = MainTabBarController()
         window?.makeKeyAndVisible()
+        SettingsService.shared.applyTheme()
     }
 }

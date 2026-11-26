@@ -1,55 +1,40 @@
 import UIKit
 import SnapKit
 
-class GoalsViewController: UIViewController {
+// MARK: - Goals
+
+final class GoalsViewController: UIViewController {
 
     private let goalService = GoalService.shared
 
-    private lazy var headerLabel: UILabel = {
-        let label = UILabel()
-        label.text = "Goals"
-        label.font = Theme.Typography.heading1()
-        label.textColor = Theme.Colors.txtPrimary
-        label.accessibilityTraits = .header
-        label.isAccessibilityElement = true
-        return label
-    }()
+    private let scrollView = UIScrollView()
+    private let contentStack = UIStackView()
+    private let addButton = CircleIconButton(symbol: "plus", tint: Theme.Colors.primary, size: 40)
+    private lazy var header = ScreenHeaderView(title: "Goals", eyebrow: "What matters", trailing: addButton)
 
-    private lazy var addButton: UIButton = {
-        let btn = UIButton(type: .system)
-        btn.setImage(UIImage(systemName: "plus.circle.fill"), for: .normal)
-        btn.tintColor = Theme.Colors.accentPrimary
-        btn.addTarget(self, action: #selector(addGoalTapped), for: .touchUpInside)
-        btn.accessibilityLabel = "Add new goal"
-        btn.accessibilityHint = "Double tap to add a new goal"
-        btn.accessibilityTraits = .button
-        return btn
-    }()
+    private let summaryCard = CardView()
+    private let summaryEyebrow = UIFactory.eyebrow("Active goals")
+    private let summaryValue = UIFactory.label(font: Theme.Typography.statNumber(44), color: Theme.Colors.textPrimary)
+    private let summaryCaption = UIFactory.label(
+        "Average progress",
+        font: Theme.Typography.caption(),
+        color: Theme.Colors.textSecondary
+    )
+    private let summaryProgress = ProgressCapsule(height: 6)
+    private let summaryPercent = UIFactory.label(
+        "0%",
+        font: Theme.Typography.captionBold(),
+        color: Theme.Colors.primary,
+        alignment: .right
+    )
 
-    private lazy var scrollView: UIScrollView = {
-        let sv = UIScrollView()
-        sv.showsVerticalScrollIndicator = false
-        return sv
-    }()
-
-    private lazy var stackView: UIStackView = {
-        let sv = UIStackView()
-        sv.axis = .vertical
-        sv.spacing = Theme.Spacing.md
-        return sv
-    }()
-
-    private lazy var emptyStateLabel: UILabel = {
-        let label = UILabel()
-        label.text = "No goals yet.\nTap + to create your first goal."
-        label.font = Theme.Typography.body()
-        label.textColor = Theme.Colors.txtSecondary
-        label.textAlignment = .center
-        label.numberOfLines = 0
-        label.isHidden = true
-        label.accessibilityLabel = "No goals created yet. Tap the add button to create your first goal."
-        return label
-    }()
+    private let listStack = UIStackView()
+    private let emptyCard = CardView()
+    private let emptyState = EmptyStateView(
+        symbol: "target",
+        title: "No goals yet",
+        message: "Set a goal and DailyIQ keeps its progress in view while you work."
+    )
 
     private var goals: [Goal] = []
 
@@ -67,61 +52,99 @@ class GoalsViewController: UIViewController {
     private func setupUI() {
         view.backgroundColor = Theme.Colors.bgPrimary
 
-        [headerLabel, addButton, scrollView, emptyStateLabel].forEach { view.addSubview($0) }
-        scrollView.addSubview(stackView)
+        addButton.addTarget(self, action: #selector(addGoalTapped), for: .touchUpInside)
+        addButton.accessibilityLabel = "Add new goal"
+        addButton.accessibilityHint = "Double tap to add a new goal"
 
-        headerLabel.snp.makeConstraints { make in
-            make.top.equalTo(view.safeAreaLayoutGuide).offset(Theme.Spacing.lg)
-            make.leading.equalToSuperview().offset(Theme.Spacing.lg)
-        }
-
-        addButton.snp.makeConstraints { make in
-            make.centerY.equalTo(headerLabel)
-            make.trailing.equalToSuperview().offset(-Theme.Spacing.lg)
-            make.size.equalTo(44)
-        }
+        view.addSubview(scrollView)
+        scrollView.addSubview(contentStack)
+        scrollView.showsVerticalScrollIndicator = false
 
         scrollView.snp.makeConstraints { make in
-            make.top.equalTo(headerLabel.snp.bottom).offset(Theme.Spacing.lg)
-            make.leading.trailing.bottom.equalToSuperview()
+            make.edges.equalToSuperview()
         }
 
-        emptyStateLabel.snp.makeConstraints { make in
-            make.center.equalTo(scrollView)
+        contentStack.axis = .vertical
+        contentStack.spacing = Theme.Spacing.lg
+        contentStack.snp.makeConstraints { make in
+            make.top.equalTo(scrollView.contentLayoutGuide.snp.top).offset(Theme.Spacing.md)
+            make.bottom.equalTo(scrollView.contentLayoutGuide.snp.bottom).offset(-Theme.Spacing.xxl)
+            make.leading.equalTo(scrollView.contentLayoutGuide.snp.leading).offset(Theme.Spacing.page)
+            make.trailing.equalTo(scrollView.contentLayoutGuide.snp.trailing).offset(-Theme.Spacing.page)
+            make.width.equalTo(scrollView.frameLayoutGuide).offset(-Theme.Spacing.page * 2)
         }
 
-        stackView.snp.makeConstraints { make in
-            make.edges.equalToSuperview().inset(Theme.Spacing.lg)
-            make.width.equalToSuperview().offset(-Theme.Spacing.lg * 2)
+        contentStack.addArrangedSubview(header)
+        contentStack.addArrangedSubview(summaryCard)
+        contentStack.addArrangedSubview(listStack)
+        contentStack.addArrangedSubview(emptyCard)
+
+        listStack.axis = .vertical
+        listStack.spacing = Theme.Spacing.md
+
+        buildSummaryCard()
+
+        emptyCard.content.addSubview(emptyState)
+        emptyState.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
+        }
+        emptyCard.isHidden = true
+    }
+
+    private func buildSummaryCard() {
+        summaryValue.text = "0"
+
+        let topRow = UIStackView(arrangedSubviews: [summaryValue, UIView(), summaryPercent])
+        topRow.axis = .horizontal
+        topRow.alignment = .lastBaseline
+
+        let textStack = UIStackView(arrangedSubviews: [summaryEyebrow, topRow, summaryCaption])
+        textStack.axis = .vertical
+        textStack.spacing = 2
+
+        let stack = UIStackView(arrangedSubviews: [textStack, summaryProgress])
+        stack.axis = .vertical
+        stack.spacing = Theme.Spacing.md
+
+        summaryCard.content.addSubview(stack)
+        stack.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
         }
     }
+
+    // MARK: - Data
 
     private func loadGoals() {
         goals = goalService.getActiveGoals()
 
-        stackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let average = goals.isEmpty ? 0 : goals.reduce(0) { $0 + $1.progress } / Double(goals.count)
+        summaryValue.text = "\(goals.count)"
+        summaryPercent.text = "\(Int(average * 100))%"
+        summaryProgress.progress = average
+        summaryCard.isHidden = goals.isEmpty
+        emptyCard.isHidden = !goals.isEmpty
 
-        if goals.isEmpty {
-            emptyStateLabel.isHidden = false
-            stackView.isHidden = true
-        } else {
-            emptyStateLabel.isHidden = true
-            stackView.isHidden = false
+        listStack.arrangedSubviews.forEach {
+            listStack.removeArrangedSubview($0)
+            $0.removeFromSuperview()
+        }
 
-            for goal in goals {
-                let card = GoalCard(goal: goal)
-                card.onTap = { [weak self] in
-                    self?.editGoal(goal)
-                }
-                card.onDelete = { [weak self] in
-                    self?.deleteGoal(goal)
-                }
-                stackView.addArrangedSubview(card)
+        for goal in goals {
+            let card = GoalCard(goal: goal)
+            card.onTap = { [weak self] in
+                self?.editGoal(goal)
             }
+            card.onDelete = { [weak self] in
+                self?.deleteGoal(goal)
+            }
+            listStack.addArrangedSubview(card)
         }
     }
 
+    // MARK: - Actions
+
     @objc private func addGoalTapped() {
+        HapticManager.shared.impact(.light)
         let alert = UIAlertController(title: "New Goal", message: "Enter your goal details", preferredStyle: .alert)
 
         alert.addTextField { textField in
@@ -135,29 +158,17 @@ class GoalsViewController: UIViewController {
             textField.keyboardType = .numbersAndPunctuation
         }
 
-        let saveAction = UIAlertAction(title: "Save", style: .default) { [weak self] _ in
-            guard let title = alert.textFields?[0].text, !title.isEmpty,
-                  let dateString = alert.textFields?[1].text else {
-                return
-            }
-
+        alert.addAction(UIAlertAction(title: "Save", style: .default) { [weak self] _ in
+            guard let title = alert.textFields?[0].text, !title.isEmpty else { return }
             let formatter = DateFormatter()
             formatter.dateFormat = "yyyy-MM-dd"
-            let targetDate = formatter.date(from: dateString) ?? Date().adding(days: 30)
+            let targetDate = formatter.date(from: alert.textFields?[1].text ?? "") ?? Date().adding(days: 30)
 
-            let goal = Goal(
-                title: title,
-                targetDate: targetDate,
-                progress: 0,
-                category: .personal
-            )
-
+            let goal = Goal(title: title, targetDate: targetDate, progress: 0, category: .personal)
             self?.goalService.createGoal(goal)
             HapticManager.shared.notification(.success)
             self?.loadGoals()
-        }
-
-        alert.addAction(saveAction)
+        })
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
 
         present(alert, animated: true)
@@ -172,19 +183,14 @@ class GoalsViewController: UIViewController {
             textField.accessibilityLabel = "Goal title"
         }
 
-        let updateAction = UIAlertAction(title: "Update", style: .default) { [weak self] _ in
-            guard let title = alert.textFields?[0].text, !title.isEmpty else {
-                return
-            }
-
-            var updatedGoal = goal
-            updatedGoal.title = title
-            self?.goalService.updateGoal(updatedGoal)
+        alert.addAction(UIAlertAction(title: "Update", style: .default) { [weak self] _ in
+            guard let title = alert.textFields?[0].text, !title.isEmpty else { return }
+            var updated = goal
+            updated.title = title
+            self?.goalService.updateGoal(updated)
             HapticManager.shared.notification(.success)
             self?.loadGoals()
-        }
-
-        alert.addAction(updateAction)
+        })
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
 
         present(alert, animated: true)
@@ -206,97 +212,85 @@ class GoalsViewController: UIViewController {
 
 // MARK: - GoalCard
 
-class GoalCard: UIView {
+final class GoalCard: CardView {
 
     var onTap: (() -> Void)?
     var onDelete: (() -> Void)?
 
-    private let titleLabel = UILabel()
-    private let dateLabel = UILabel()
-    private let progressBar = UIProgressView(progressViewStyle: .default)
-    private let progressLabel = UILabel()
-    private let deleteButton = UIButton(type: .system)
+    private let badge: IconBadgeView
+    private let titleLabel = UIFactory.label(font: Theme.Typography.heading3(), color: Theme.Colors.textPrimary, lines: 2)
+    private let dateLabel = UIFactory.label(font: Theme.Typography.caption(), color: Theme.Colors.textSecondary)
+    private let percentLabel = UIFactory.label(
+        "0%",
+        font: Theme.Typography.statNumber(20),
+        color: Theme.Colors.primary,
+        alignment: .right
+    )
+    private let progressCapsule = ProgressCapsule(height: 8)
+    private let deleteButton = CircleIconButton(
+        symbol: "trash",
+        tint: Theme.Colors.textTertiary,
+        size: 30,
+        background: .clear
+    )
 
     init(goal: Goal) {
-        super.init(frame: .zero)
-        setupUI()
+        badge = IconBadgeView(symbol: goal.category.iconName, tint: Theme.Colors.primary, size: 38, filled: true)
+        super.init(padding: UIEdgeInsets(top: 18, left: 18, bottom: 18, right: 18))
+
         configure(with: goal)
         setupGestures()
+
+        let titleStack = UIStackView(arrangedSubviews: [titleLabel, dateLabel])
+        titleStack.axis = .vertical
+        titleStack.spacing = 2
+
+        let topRow = UIStackView(arrangedSubviews: [badge, titleStack, deleteButton])
+        topRow.axis = .horizontal
+        topRow.spacing = Theme.Spacing.md
+        topRow.alignment = .center
+
+        let progressRow = UIStackView(arrangedSubviews: [progressCapsule, percentLabel])
+        progressRow.axis = .horizontal
+        progressRow.spacing = Theme.Spacing.md
+        progressRow.alignment = .center
+
+        let stack = UIStackView(arrangedSubviews: [topRow, progressRow])
+        stack.axis = .vertical
+        stack.spacing = Theme.Spacing.md
+
+        content.addSubview(stack)
+        stack.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
+        }
+
+        percentLabel.snp.makeConstraints { $0.width.equalTo(52) }
+
+        deleteButton.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
+        deleteButton.accessibilityLabel = "Delete goal"
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func setupUI() {
-        backgroundColor = Theme.Colors.bgSecondary
-        layer.cornerRadius = Theme.CornerRadius.card
-
-        titleLabel.font = Theme.Typography.heading2()
-        titleLabel.textColor = Theme.Colors.txtPrimary
-        titleLabel.accessibilityTraits = .header
-        titleLabel.isAccessibilityElement = true
-
-        dateLabel.font = Theme.Typography.caption()
-        dateLabel.textColor = Theme.Colors.txtSecondary
-
-        progressBar.progressTintColor = Theme.Colors.accentPrimary
-        progressBar.trackTintColor = Theme.Colors.bgTertiary
-
-        progressLabel.font = Theme.Typography.caption()
-        progressLabel.textColor = Theme.Colors.accentPrimary
-
-        deleteButton.setImage(UIImage(systemName: "trash"), for: .normal)
-        deleteButton.tintColor = Theme.Colors.destructive
-        deleteButton.addTarget(self, action: #selector(deleteTapped), for: .touchUpInside)
-        deleteButton.accessibilityLabel = "Delete goal"
-        deleteButton.accessibilityHint = "Double tap to delete this goal"
-
-        [titleLabel, dateLabel, progressBar, progressLabel, deleteButton].forEach { addSubview($0) }
-
-        titleLabel.snp.makeConstraints { make in
-            make.top.leading.equalToSuperview().offset(Theme.Spacing.md)
-            make.trailing.equalTo(deleteButton.snp.leading).offset(-Theme.Spacing.sm)
-        }
-
-        deleteButton.snp.makeConstraints { make in
-            make.top.trailing.equalToSuperview().inset(Theme.Spacing.md)
-            make.size.equalTo(32)
-        }
-
-        dateLabel.snp.makeConstraints { make in
-            make.top.equalTo(titleLabel.snp.bottom).offset(Theme.Spacing.xs)
-            make.leading.equalToSuperview().offset(Theme.Spacing.md)
-        }
-
-        progressBar.snp.makeConstraints { make in
-            make.top.equalTo(dateLabel.snp.bottom).offset(Theme.Spacing.md)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.md)
-            make.height.equalTo(8)
-        }
-
-        progressLabel.snp.makeConstraints { make in
-            make.top.equalTo(progressBar.snp.bottom).offset(Theme.Spacing.xs)
-            make.trailing.equalToSuperview().offset(-Theme.Spacing.md)
-            make.bottom.equalToSuperview().offset(-Theme.Spacing.md)
-        }
-    }
-
     private func configure(with goal: Goal) {
         titleLabel.text = goal.title
         titleLabel.accessibilityLabel = "Goal: \(goal.title)"
+
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
-        dateLabel.text = "Target: \(formatter.string(from: goal.targetDate))"
+        dateLabel.text = "Target \(formatter.string(from: goal.targetDate))"
         dateLabel.accessibilityLabel = "Target date: \(formatter.string(from: goal.targetDate))"
-        progressBar.progress = Float(goal.progress)
-        progressBar.accessibilityLabel = "Progress: \(Int(goal.progress * 100)) percent"
-        progressLabel.text = "\(Int(goal.progress * 100))%"
-        progressLabel.accessibilityLabel = "\(Int(goal.progress * 100)) percent complete"
+
+        progressCapsule.progress = goal.progress
+        percentLabel.text = "\(Int(goal.progress * 100))%"
+        percentLabel.accessibilityLabel = "\(Int(goal.progress * 100)) percent complete"
     }
 
     private func setupGestures() {
         let tap = UITapGestureRecognizer(target: self, action: #selector(cardTapped))
+        tap.delegate = self
         addGestureRecognizer(tap)
     }
 
@@ -308,5 +302,11 @@ class GoalCard: UIView {
     @objc private func deleteTapped() {
         HapticManager.shared.selection()
         onDelete?()
+    }
+}
+
+extension GoalCard: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !(touch.view?.isDescendant(of: deleteButton) ?? false)
     }
 }

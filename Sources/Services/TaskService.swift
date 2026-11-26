@@ -1,11 +1,49 @@
 import Foundation
 import SQLite
 
+/// Canonical schema for the shared `tasks` table.
+/// TaskService and DataService both open the same database file, so they must
+/// agree on the columns and the value format (unix timestamps, enum raw values).
+enum TaskSchema {
+    static let columnDefinitions: [(name: String, definition: String)] = [
+        ("id", "TEXT PRIMARY KEY NOT NULL"),
+        ("title", "TEXT NOT NULL DEFAULT ''"),
+        ("notes", "TEXT"),
+        ("estimated_minutes", "INTEGER NOT NULL DEFAULT 0"),
+        ("priority", "INTEGER NOT NULL DEFAULT 0"),
+        ("category", "TEXT NOT NULL DEFAULT ''"),
+        ("energy_required", "INTEGER NOT NULL DEFAULT 0"),
+        ("due_date", "DOUBLE"),
+        ("recurring_frequency", "TEXT"),
+        ("recurring_interval", "INTEGER"),
+        ("status", "TEXT NOT NULL DEFAULT 'pending'"),
+        ("created_at", "DOUBLE NOT NULL DEFAULT 0"),
+        ("completed_at", "DOUBLE")
+    ]
+
+    /// Adds columns that are missing from databases created by an older schema.
+    static func migrate(_ db: Connection) {
+        do {
+            let existing = Set(
+                try db.prepare("PRAGMA table_info(tasks)").compactMap { $0[1] as? String }
+            )
+            for column in columnDefinitions where !existing.contains(column.name) {
+                // A primary key cannot be added to an existing table.
+                guard column.name != "id" else { continue }
+                try db.run("ALTER TABLE tasks ADD COLUMN \(column.name) \(column.definition)")
+            }
+        } catch {
+            print("Task schema migration error: \(error)")
+        }
+    }
+}
+
 class TaskService {
     static let shared = TaskService()
 
     private var db: Connection?
     private let tasksTable = Table("tasks")
+    private let focusSessions = Table("focus_sessions")
 
     // Column definitions
     private let id = Expression<String>("id")
@@ -22,15 +60,29 @@ class TaskService {
     private let createdAt = Expression<Double>("created_at")
     private let completedAt = Expression<Double?>("completed_at")
 
+    // Focus session columns
+    private let sessionId = Expression<String>("id")
+    private let sessionTaskId = Expression<String?>("task_id")
+    private let sessionMinutes = Expression<Int>("minutes")
+    private let sessionEndedAt = Expression<Double>("ended_at")
+
+    private let databasePath: String
+
     private init() {
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        databasePath = documentsPath.appendingPathComponent("dailyiq.sqlite3").path
+        setupDatabase()
+    }
+
+    /// Test-only entry point: opens the given database file instead of the app's.
+    init(databasePath: String) {
+        self.databasePath = databasePath
         setupDatabase()
     }
 
     private func setupDatabase() {
         do {
-            let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-            let dbPath = documentsPath.appendingPathComponent("dailyiq.sqlite3").path
-            db = try Connection(dbPath)
+            db = try Connection(databasePath)
 
             try db?.run(tasksTable.create(ifNotExists: true) { t in
                 t.column(id, primaryKey: true)
@@ -47,6 +99,17 @@ class TaskService {
                 t.column(createdAt)
                 t.column(completedAt)
             })
+
+            try db?.run(focusSessions.create(ifNotExists: true) { t in
+                t.column(sessionId, primaryKey: true)
+                t.column(sessionTaskId)
+                t.column(sessionMinutes)
+                t.column(sessionEndedAt)
+            })
+
+            if let db = db {
+                TaskSchema.migrate(db)
+            }
         } catch {
             print("Database setup error: \(error)")
         }
@@ -140,9 +203,12 @@ class TaskService {
         updateTask(task)
     }
 
+    /// Moves a task to a later day. The task stays `.pending` so it shows up in
+    /// today's pending list again once its new due date arrives; marking it
+    /// `.deferred` would drop it out of every pending query permanently.
     func deferTask(_ taskId: UUID, to date: Date) {
         guard var task = getTaskById(taskId) else { return }
-        task.status = .deferred
+        task.status = .pending
         task.dueDate = date
         updateTask(task)
     }
@@ -184,11 +250,31 @@ class TaskService {
             dueDate: row[dueDate].map { Date(timeIntervalSince1970: $0) },
             recurring: recurringRule,
             status: statusVal,
-            createdAt: Date(timeIntervalSince1970: row[createdAt])
+            createdAt: Date(timeIntervalSince1970: row[createdAt]),
+            completedAt: row[completedAt].map { Date(timeIntervalSince1970: $0) }
         )
     }
 
     // MARK: - Statistics
+
+    // MARK: - Focus Sessions
+
+    /// Saves a finished focus session so the Insights tab and Today summary
+    /// show real numbers instead of a hardcoded zero.
+    func recordFocusSession(taskId: UUID?, minutes: Int, endedAt: Date = Date()) {
+        guard minutes > 0 else { return }
+        do {
+            let insert = focusSessions.insert(
+                sessionId <- UUID().uuidString,
+                sessionTaskId <- taskId?.uuidString,
+                sessionMinutes <- minutes,
+                sessionEndedAt <- endedAt.timeIntervalSince1970
+            )
+            try db?.run(insert)
+        } catch {
+            print("Record focus session error: \(error)")
+        }
+    }
 
     func getCompletedTasksCount(for date: Date) -> Int {
         let calendar = Calendar.current
@@ -199,8 +285,43 @@ class TaskService {
     }
 
     func getTotalFocusMinutes(for date: Date) -> Int {
-        // This would be calculated from task blocks
-        return 0
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: date)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return 0 }
+
+        do {
+            guard let db = db else { return 0 }
+            let query = focusSessions.filter(
+                sessionEndedAt >= start.timeIntervalSince1970 && sessionEndedAt < end.timeIntervalSince1970
+            )
+            return try db.prepare(query).reduce(0) { $0 + $1[sessionMinutes] }
+        } catch {
+            print("Fetch focus sessions error: \(error)")
+            return 0
+        }
+    }
+
+    /// Minutes focused per hour of the day, used for the Insights peak hour.
+    func getFocusMinutesByHour(for date: Date) -> [Int: Int] {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: date)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return [:] }
+
+        var result: [Int: Int] = [:]
+        do {
+            guard let db = db else { return result }
+            let query = focusSessions.filter(
+                sessionEndedAt >= start.timeIntervalSince1970 && sessionEndedAt < end.timeIntervalSince1970
+            )
+            for row in try db.prepare(query) {
+                let endedAt = Date(timeIntervalSince1970: row[sessionEndedAt])
+                let hour = calendar.component(.hour, from: endedAt)
+                result[hour, default: 0] += row[sessionMinutes]
+            }
+        } catch {
+            print("Fetch focus sessions error: \(error)")
+        }
+        return result
     }
 
     func getStreak() -> Int {

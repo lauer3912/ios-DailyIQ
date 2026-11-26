@@ -1,7 +1,11 @@
 import UIKit
 import SnapKit
 
-class AddTaskViewController: UIViewController {
+// MARK: - New task
+//
+// Two grouped cards: what the task is, and how it should be handled.
+
+final class AddTaskViewController: UIViewController {
 
     var onTaskAdded: (() -> Void)?
 
@@ -9,62 +13,37 @@ class AddTaskViewController: UIViewController {
     private let notificationService = NotificationService.shared
 
     private let scrollView = UIScrollView()
-    private let contentView = UIView()
+    private let contentStack = UIStackView()
 
     private let titleField = UITextField()
     private let notesField = UITextField()
+    private let durationLabel = UIFactory.label(
+        "30 min",
+        font: Theme.Typography.bodyBold(),
+        color: Theme.Colors.textPrimary,
+        alignment: .right
+    )
     private let durationStepper = UIStepper()
-    private let durationLabel = UILabel()
+    private let dueDatePicker = UIDatePicker()
+
+    private let prioritySegment: UISegmentedControl = {
+        let segment = UISegmentedControl(items: Priority.allCases.map { $0.displayName })
+        segment.selectedSegmentIndex = 2
+        segment.selectedSegmentTintColor = Theme.Colors.primary
+        segment.setTitleTextAttributes([.foregroundColor: Theme.Colors.onPrimary], for: .selected)
+        segment.setTitleTextAttributes([.foregroundColor: Theme.Colors.textPrimary], for: .normal)
+        return segment
+    }()
+
+    private let categoryButton = UIButton(type: .system)
+    private let energyButton = UIButton(type: .system)
+
     private var selectedPriority: Priority = .p2
     private var selectedCategory: Category = .personal
     private var selectedEnergy: EnergyLevel = .medium
     private var selectedDueDate: Date?
 
-    // Priority segment control
-    private lazy var prioritySegment: UISegmentedControl = {
-        let items = Priority.allCases.map { $0.displayName }
-        let segment = UISegmentedControl(items: items)
-        segment.selectedSegmentIndex = 2 // P2 default
-        segment.addTarget(self, action: #selector(priorityChanged), for: .valueChanged)
-        return segment
-    }()
-
-    // Category picker
-    private lazy var categoryPicker: UIButton = {
-        let btn = UIButton(type: .system)
-        btn.setTitle("Personal", for: .normal)
-        btn.setImage(UIImage(systemName: "person.fill"), for: .normal)
-        btn.tintColor = Theme.Colors.accentPrimary
-        btn.backgroundColor = Theme.Colors.bgSecondary
-        btn.layer.cornerRadius = Theme.CornerRadius.button
-        btn.showsMenuAsPrimaryAction = true
-        btn.menu = createCategoryMenu()
-        return btn
-    }()
-
-    // Energy picker
-    private lazy var energyPicker: UIButton = {
-        let btn = UIButton(type: .system)
-        btn.setTitle("Medium Energy", for: .normal)
-        btn.setImage(UIImage(systemName: "bolt.fill"), for: .normal)
-        btn.tintColor = Theme.Colors.accentPrimary
-        btn.backgroundColor = Theme.Colors.bgSecondary
-        btn.layer.cornerRadius = Theme.CornerRadius.button
-        btn.showsMenuAsPrimaryAction = true
-        btn.menu = createEnergyMenu()
-        return btn
-    }()
-
-    // Due date picker
-    private lazy var dueDatePicker: UIDatePicker = {
-        let picker = UIDatePicker()
-        picker.datePickerMode = .dateAndTime
-        picker.preferredDatePickerStyle = .compact
-        picker.minimumDate = Date()
-        picker.maximumDate = Date().adding(days: 365)
-        picker.addTarget(self, action: #selector(dueDateChanged), for: .valueChanged)
-        return picker
-    }()
+    // MARK: - Lifecycle
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -72,9 +51,12 @@ class AddTaskViewController: UIViewController {
         setupKeyboardDismissal()
     }
 
+    // MARK: - Setup
+
     private func setupUI() {
         view.backgroundColor = Theme.Colors.bgPrimary
-        title = "Add Task"
+        navigationItem.title = "New task"
+        navigationController?.navigationBar.tintColor = Theme.Colors.primary
 
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .cancel,
@@ -82,165 +64,175 @@ class AddTaskViewController: UIViewController {
             action: #selector(cancelTapped)
         )
 
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            barButtonSystemItem: .save,
-            target: self,
-            action: #selector(saveTapped)
-        )
-
         view.addSubview(scrollView)
-        scrollView.addSubview(contentView)
+        scrollView.addSubview(contentStack)
+        scrollView.keyboardDismissMode = .interactive
+        scrollView.showsVerticalScrollIndicator = false
 
-        scrollView.snp.makeConstraints { make in
-            make.edges.equalToSuperview()
+        scrollView.snp.makeConstraints { $0.edges.equalToSuperview() }
+
+        contentStack.axis = .vertical
+        contentStack.spacing = Theme.Spacing.lg
+        contentStack.snp.makeConstraints { make in
+            make.top.equalTo(scrollView.contentLayoutGuide.snp.top).offset(Theme.Spacing.md)
+            make.bottom.equalTo(scrollView.contentLayoutGuide.snp.bottom).offset(-Theme.Spacing.xxl)
+            make.leading.equalTo(scrollView.contentLayoutGuide.snp.leading).offset(Theme.Spacing.page)
+            make.trailing.equalTo(scrollView.contentLayoutGuide.snp.trailing).offset(-Theme.Spacing.page)
+            make.width.equalTo(scrollView.frameLayoutGuide).offset(-Theme.Spacing.page * 2)
         }
 
-        contentView.snp.makeConstraints { make in
-            make.edges.equalToSuperview()
-            make.width.equalToSuperview()
-        }
+        contentStack.addArrangedSubview(makeDetailsCard())
+        contentStack.addArrangedSubview(makeSchedulingCard())
+        contentStack.addArrangedSubview(makeAddButton())
+    }
 
-        // Title section
-        let titleLabel = createLabel("Title")
-        titleField.placeholder = "Enter task title"
-        titleField.borderStyle = .roundedRect
-        titleField.backgroundColor = Theme.Colors.bgSecondary
-        titleField.textColor = Theme.Colors.txtPrimary
+    private func makeDetailsCard() -> UIView {
+        let card = CardView()
+        let eyebrow = UIFactory.eyebrow("The task")
+
+        titleField.attributedPlaceholder = NSAttributedString(
+            string: "What needs doing?",
+            attributes: [.foregroundColor: Theme.Colors.textTertiary]
+        )
+        titleField.font = Theme.Typography.bodyBold()
+        titleField.textColor = Theme.Colors.textPrimary
+        titleField.backgroundColor = Theme.Colors.surfaceSunken
+        titleField.layer.cornerRadius = Theme.CornerRadius.button
+        titleField.layer.cornerCurve = .continuous
+        titleField.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 0))
+        titleField.leftViewMode = .always
         titleField.accessibilityLabel = "Task title"
         titleField.accessibilityHint = "Enter the title of your task"
 
-        // Notes section
-        let notesLabel = createLabel("Notes (optional)")
-        notesField.placeholder = "Add notes"
-        notesField.borderStyle = .roundedRect
-        notesField.backgroundColor = Theme.Colors.bgSecondary
-        notesField.textColor = Theme.Colors.txtPrimary
+        notesField.attributedPlaceholder = NSAttributedString(
+            string: "Notes (optional)",
+            attributes: [.foregroundColor: Theme.Colors.textTertiary]
+        )
+        notesField.font = Theme.Typography.body()
+        notesField.textColor = Theme.Colors.textPrimary
+        notesField.backgroundColor = Theme.Colors.surfaceSunken
+        notesField.layer.cornerRadius = Theme.CornerRadius.button
+        notesField.layer.cornerCurve = .continuous
+        notesField.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 0))
+        notesField.leftViewMode = .always
         notesField.accessibilityLabel = "Task notes"
-        notesField.accessibilityHint = "Enter optional notes for your task"
 
-        // Duration section
-        let durationLabelTitle = createLabel("Duration (minutes)")
-        durationLabel.text = "30"
-        durationLabel.font = Theme.Typography.mono()
-        durationLabel.textColor = Theme.Colors.txtPrimary
-        durationLabel.accessibilityLabel = "Duration"
+        titleField.snp.makeConstraints { $0.height.equalTo(48) }
+        notesField.snp.makeConstraints { $0.height.equalTo(48) }
+
+        let stack = UIStackView(arrangedSubviews: [eyebrow, titleField, notesField])
+        stack.axis = .vertical
+        stack.spacing = Theme.Spacing.sm
+
+        card.content.addSubview(stack)
+        stack.snp.makeConstraints { $0.edges.equalToSuperview() }
+        return card
+    }
+
+    private func makeSchedulingCard() -> UIView {
+        let card = CardView()
+        let eyebrow = UIFactory.eyebrow("Scheduling")
+
         durationStepper.minimumValue = 5
         durationStepper.maximumValue = 240
         durationStepper.value = 30
         durationStepper.stepValue = 5
         durationStepper.addTarget(self, action: #selector(durationChanged), for: .valueChanged)
         durationStepper.accessibilityLabel = "Task duration stepper"
-        durationStepper.accessibilityHint = "Adjust the task duration in 5 minute increments"
 
-        // Priority section
-        let priorityLabel = createLabel("Priority")
+        let durationRow = UIStackView(arrangedSubviews: [
+            UIFactory.label("Duration", font: Theme.Typography.body(), color: Theme.Colors.textPrimary),
+            UIView(),
+            durationLabel,
+            durationStepper
+        ])
+        durationRow.axis = .horizontal
+        durationRow.spacing = Theme.Spacing.sm
+        durationRow.alignment = .center
+
+        prioritySegment.addTarget(self, action: #selector(priorityChanged), for: .valueChanged)
         prioritySegment.accessibilityLabel = "Task priority selector"
+        prioritySegment.snp.makeConstraints { $0.height.equalTo(34) }
 
-        // Category section
-        let categoryLabel = createLabel("Category")
-        categoryLabel.accessibilityLabel = "Task category"
+        configureMenuButton(categoryButton, icon: selectedCategory.iconName, title: selectedCategory.displayName)
+        categoryButton.menu = createCategoryMenu()
+        categoryButton.showsMenuAsPrimaryAction = true
 
-        // Energy section
-        let energyLabel = createLabel("Energy Required")
-        energyLabel.accessibilityLabel = "Energy required level"
+        configureMenuButton(energyButton, icon: "battery.50", title: selectedEnergy.displayName)
+        energyButton.menu = createEnergyMenu()
+        energyButton.showsMenuAsPrimaryAction = true
 
-        // Due date section
-        let dueDateLabel = createLabel("Due Date (optional)")
-        dueDateLabel.accessibilityLabel = "Task due date"
+        let categoryRow = labelledRow(
+            icon: "square.grid.2x2.fill",
+            tint: Theme.Colors.dataIndigo,
+            title: "Category",
+            control: categoryButton
+        )
+        let energyRow = labelledRow(
+            icon: "bolt.fill",
+            tint: Theme.Colors.dataOrange,
+            title: "Energy",
+            control: energyButton
+        )
 
-        // Add all subviews
-        [titleLabel, titleField, notesLabel, notesField,
-         durationLabelTitle, durationLabel, durationStepper,
-         priorityLabel, prioritySegment,
-         categoryLabel, categoryPicker,
-         energyLabel, energyPicker,
-         dueDateLabel, dueDatePicker].forEach {
-            contentView.addSubview($0)
-        }
+        dueDatePicker.datePickerMode = .dateAndTime
+        dueDatePicker.preferredDatePickerStyle = .compact
+        dueDatePicker.minimumDate = Date()
+        dueDatePicker.maximumDate = Date().adding(days: 365)
+        dueDatePicker.addTarget(self, action: #selector(dueDateChanged), for: .valueChanged)
 
-        // Layout
-        titleLabel.snp.makeConstraints { make in
-            make.top.leading.trailing.equalToSuperview().inset(Theme.Spacing.lg)
-        }
-        titleField.snp.makeConstraints { make in
-            make.top.equalTo(titleLabel.snp.bottom).offset(Theme.Spacing.sm)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.lg)
-            make.height.equalTo(44)
-        }
+        let dueRow = labelledRow(
+            icon: "calendar.badge.clock",
+            tint: Theme.Colors.dataTeal,
+            title: "Due",
+            control: dueDatePicker
+        )
 
-        notesLabel.snp.makeConstraints { make in
-            make.top.equalTo(titleField.snp.bottom).offset(Theme.Spacing.lg)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.lg)
-        }
-        notesField.snp.makeConstraints { make in
-            make.top.equalTo(notesLabel.snp.bottom).offset(Theme.Spacing.sm)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.lg)
-            make.height.equalTo(80)
-        }
+        let stack = UIStackView(arrangedSubviews: [
+            eyebrow, durationRow, prioritySegment, categoryRow, energyRow, dueRow
+        ])
+        stack.axis = .vertical
+        stack.spacing = Theme.Spacing.md
 
-        durationLabelTitle.snp.makeConstraints { make in
-            make.top.equalTo(notesField.snp.bottom).offset(Theme.Spacing.lg)
-            make.leading.equalToSuperview().offset(Theme.Spacing.lg)
-        }
-        durationLabel.snp.makeConstraints { make in
-            make.centerY.equalTo(durationLabelTitle)
-            make.leading.equalTo(durationLabelTitle.snp.trailing).offset(Theme.Spacing.md)
-        }
-        durationStepper.snp.makeConstraints { make in
-            make.centerY.equalTo(durationLabelTitle)
-            make.trailing.equalToSuperview().offset(-Theme.Spacing.lg)
-        }
-
-        priorityLabel.snp.makeConstraints { make in
-            make.top.equalTo(durationLabelTitle.snp.bottom).offset(Theme.Spacing.xl)
-            make.leading.equalToSuperview().offset(Theme.Spacing.lg)
-        }
-        prioritySegment.snp.makeConstraints { make in
-            make.top.equalTo(priorityLabel.snp.bottom).offset(Theme.Spacing.sm)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.lg)
-        }
-
-        categoryLabel.snp.makeConstraints { make in
-            make.top.equalTo(prioritySegment.snp.bottom).offset(Theme.Spacing.lg)
-            make.leading.equalToSuperview().offset(Theme.Spacing.lg)
-        }
-        categoryPicker.snp.makeConstraints { make in
-            make.top.equalTo(categoryLabel.snp.bottom).offset(Theme.Spacing.sm)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.lg)
-            make.height.equalTo(44)
-        }
-
-        energyLabel.snp.makeConstraints { make in
-            make.top.equalTo(categoryPicker.snp.bottom).offset(Theme.Spacing.lg)
-            make.leading.equalToSuperview().offset(Theme.Spacing.lg)
-        }
-        energyPicker.snp.makeConstraints { make in
-            make.top.equalTo(energyLabel.snp.bottom).offset(Theme.Spacing.sm)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.lg)
-            make.height.equalTo(44)
-        }
-
-        dueDateLabel.snp.makeConstraints { make in
-            make.top.equalTo(energyPicker.snp.bottom).offset(Theme.Spacing.lg)
-            make.leading.equalToSuperview().offset(Theme.Spacing.lg)
-        }
-        dueDatePicker.snp.makeConstraints { make in
-            make.top.equalTo(dueDateLabel.snp.bottom).offset(Theme.Spacing.sm)
-            make.leading.equalToSuperview().offset(Theme.Spacing.lg)
-        }
-
-        contentView.snp.makeConstraints { make in
-            make.bottom.equalTo(dueDatePicker.snp.bottom).offset(Theme.Spacing.xxl)
-        }
+        card.content.addSubview(stack)
+        stack.snp.makeConstraints { $0.edges.equalToSuperview() }
+        return card
     }
 
-    private func createLabel(_ text: String) -> UILabel {
-        let lbl = UILabel()
-        lbl.text = text
-        lbl.font = Theme.Typography.caption()
-        lbl.textColor = Theme.Colors.txtSecondary
-        lbl.isAccessibilityElement = true
-        return lbl
+    private func labelledRow(icon: String, tint: UIColor, title: String, control: UIView) -> UIView {
+        let badge = IconBadgeView(symbol: icon, tint: tint, size: 28)
+        let label = UIFactory.label(title, font: Theme.Typography.body(), color: Theme.Colors.textPrimary)
+
+        let row = UIStackView(arrangedSubviews: [badge, label, UIView(), control])
+        row.axis = .horizontal
+        row.spacing = Theme.Spacing.sm + 2
+        row.alignment = .center
+        return row
+    }
+
+    private func configureMenuButton(_ button: UIButton, icon: String, title: String) {
+        var config = UIButton.Configuration.gray()
+        config.title = title
+        config.image = UIImage(systemName: icon)
+        config.imagePadding = 6
+        config.baseForegroundColor = Theme.Colors.textPrimary
+        config.background.backgroundColor = Theme.Colors.surfaceSunken
+        config.cornerStyle = .medium
+        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = Theme.Typography.captionBold()
+            return outgoing
+        }
+        button.configuration = config
+        button.showsMenuAsPrimaryAction = true
+    }
+
+    private func makeAddButton() -> UIView {
+        let button = PrimaryButton(title: "Add task", symbol: "plus")
+        button.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
+        button.accessibilityLabel = "Add task"
+        return button
     }
 
     private func setupKeyboardDismissal() {
@@ -249,49 +241,42 @@ class AddTaskViewController: UIViewController {
         view.addGestureRecognizer(tap)
     }
 
-    @objc private func dismissKeyboardTapped() {
-        view.endEditing(true)
-    }
+    // MARK: - Menus
 
     private func createCategoryMenu() -> UIMenu {
-        let actions: [UIAction] = Category.allCases.map { category in
-            UIAction(
-                title: category.displayName,
-                image: UIImage(systemName: category.iconName)
-            ) { [weak self] _ in
-                self?.selectedCategory = category
-                self?.categoryPicker.setTitle(category.displayName, for: .normal)
-                self?.categoryPicker.setImage(UIImage(systemName: category.iconName), for: .normal)
+        UIMenu(title: "Category", children: Category.allCases.map { category in
+            UIAction(title: category.displayName, image: UIImage(systemName: category.iconName)) { [weak self] _ in
+                guard let self else { return }
+                self.selectedCategory = category
+                self.configureMenuButton(self.categoryButton, icon: category.iconName, title: category.displayName)
+                self.categoryButton.menu = self.createCategoryMenu()
                 HapticManager.shared.selection()
             }
-        }
-        return UIMenu(title: "Category", children: actions)
+        })
     }
 
     private func createEnergyMenu() -> UIMenu {
-        let actions: [UIAction] = EnergyLevel.allCases.map { level in
+        UIMenu(title: "Energy required", children: EnergyLevel.allCases.map { level in
             let icon: String
             switch level {
             case .low: icon = "battery.25"
             case .medium: icon = "battery.50"
             case .high: icon = "battery.100"
             }
-
-            return UIAction(
-                title: level.displayName,
-                image: UIImage(systemName: icon)
-            ) { [weak self] _ in
-                self?.selectedEnergy = level
-                self?.energyPicker.setTitle(level.displayName, for: .normal)
-                self?.energyPicker.setImage(UIImage(systemName: icon), for: .normal)
+            return UIAction(title: level.displayName, image: UIImage(systemName: icon)) { [weak self] _ in
+                guard let self else { return }
+                self.selectedEnergy = level
+                self.configureMenuButton(self.energyButton, icon: icon, title: level.displayName)
+                self.energyButton.menu = self.createEnergyMenu()
                 HapticManager.shared.selection()
             }
-        }
-        return UIMenu(title: "Energy Required", children: actions)
+        })
     }
 
+    // MARK: - Actions
+
     @objc private func durationChanged() {
-        durationLabel.text = "\(Int(durationStepper.value))"
+        durationLabel.text = "\(Int(durationStepper.value)) min"
         HapticManager.shared.selection()
     }
 
@@ -305,19 +290,24 @@ class AddTaskViewController: UIViewController {
         HapticManager.shared.selection()
     }
 
+    @objc private func dismissKeyboardTapped() {
+        view.endEditing(true)
+    }
+
     @objc private func cancelTapped() {
         dismiss(animated: true)
     }
 
     @objc private func saveTapped() {
-        guard let title = titleField.text, !title.isEmpty else {
-            showAlert(title: "Error", message: "Please enter a task title")
+        guard let title = titleField.text?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else {
+            showAlert(title: "Missing title", message: "Give the task a name so it can be scheduled.")
+            titleField.shake()
             return
         }
 
         let task = Task(
             title: title,
-            notes: notesField.text,
+            notes: notesField.text?.isEmpty == true ? nil : notesField.text,
             estimatedMinutes: Int(durationStepper.value),
             priority: selectedPriority,
             category: selectedCategory,
@@ -327,18 +317,13 @@ class AddTaskViewController: UIViewController {
             status: .pending
         )
 
-        // Save to database
         taskService.createTask(task)
 
-        // Schedule notification if due date is set
         if let dueDate = selectedDueDate {
             notificationService.scheduleTaskNotification(for: task, at: dueDate)
         }
 
-        // Trigger haptic feedback
         HapticManager.shared.notification(.success)
-
-        // Notify parent and dismiss
         onTaskAdded?()
         dismiss(animated: true)
     }

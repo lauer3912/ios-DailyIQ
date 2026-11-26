@@ -11,17 +11,19 @@ class TodayViewModel {
     }
 
     func generateDailySchedule() {
-        // Get pending tasks from database
-        let pendingTasks = taskService.getPendingTasks()
+        // Pending tasks that are due today or earlier (or have no due date).
+        // Deferred tasks keep a later due date, so they stay out of today's plan
+        // until their new day arrives.
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let pendingTasks = taskService.getPendingTasks().filter { task in
+            guard let dueDate = task.dueDate else { return true }
+            return calendar.startOfDay(for: dueDate) <= today
+        }
 
         // Use AI scheduling service to generate optimized schedule
         let scheduleDate = Date()
-        var blocks = aiSchedulingService.generateDailySchedule(for: scheduleDate, tasks: pendingTasks)
-
-        // If no tasks, create sample data for demo purposes
-        if blocks.isEmpty {
-            blocks = createSampleSchedule()
-        }
+        let blocks = aiSchedulingService.generateDailySchedule(for: scheduleDate, tasks: pendingTasks)
 
         // Calculate completion stats
         let completedTasks = blocks.filter { $0.task.status == .completed }.count
@@ -61,11 +63,41 @@ class TodayViewModel {
 
         // Update local state
         if let index = dailySchedule.taskBlocks.firstIndex(where: { $0.id == blockId }) {
-            dailySchedule.taskBlocks[index].task.status = .deferred
+            // The task stays pending in the database (only its due date moves),
+            // so mirror that here instead of marking it deferred.
+            dailySchedule.taskBlocks[index].task.status = .pending
             // Remove from today's schedule
             dailySchedule.taskBlocks.remove(at: index)
             dailySchedule.totalTasks -= 1
         }
+    }
+
+    /// Real numbers for the header summary: what is done today and how long
+    /// the user actually focused.
+    struct TodayStats {
+        let completed: Int
+        let total: Int
+        let focusMinutes: Int
+    }
+
+    func getTodayStats() -> TodayStats {
+        let completed = taskService.getCompletedTasksCount(for: Date())
+        let remaining = dailySchedule.taskBlocks.filter { $0.task.status != .completed }.count
+        return TodayStats(
+            completed: completed,
+            total: completed + remaining,
+            focusMinutes: taskService.getTotalFocusMinutes(for: Date())
+        )
+    }
+
+    func nextTaskToFocus() -> Task? {
+        dailySchedule.taskBlocks
+            .first { $0.task.status != .completed }?
+            .task
+    }
+
+    func recordFocusSession(minutes: Int) {
+        taskService.recordFocusSession(taskId: nil, minutes: minutes)
     }
 
     func rescheduleTask(_ blockId: UUID, to newStart: Date) {
@@ -102,50 +134,4 @@ class TodayViewModel {
         )
     }
 
-    // MARK: - Sample Data for Demo
-
-    private func createSampleSchedule() -> [TaskBlock] {
-        let today = Date()
-        let calendar = Calendar.current
-
-        let sampleTasks: [(String, Int, Priority, Category, EnergyLevel)] = [
-            ("Review morning emails", 30, .p2, .work, .low),
-            ("Deep work: Project planning", 120, .p1, .work, .high),
-            ("Team standup meeting", 30, .p1, .work, .medium),
-            ("30-minute workout", 30, .p2, .health, .medium),
-            ("Read book chapter", 45, .p3, .learning, .low),
-            ("Client call: Q1 review", 60, .p0, .work, .high),
-            ("Weekly planning", 45, .p2, .work, .medium),
-        ]
-
-        var blocks: [TaskBlock] = []
-        var currentHour = 9
-
-        for (title, minutes, priority, category, energy) in sampleTasks {
-            let startTime = calendar.date(bySettingHour: currentHour, minute: 0, second: 0, of: today)!
-            let endTime = calendar.date(byAdding: .minute, value: minutes, to: startTime)!
-
-            let task = Task(
-                title: title,
-                estimatedMinutes: minutes,
-                priority: priority,
-                category: category,
-                energyRequired: energy,
-                status: .pending
-            )
-
-            let block = TaskBlock(
-                task: task,
-                startTime: startTime,
-                endTime: endTime,
-                energyLevel: 70
-            )
-            blocks.append(block)
-
-            currentHour += (minutes / 60) + 1
-            if currentHour >= 18 { break }
-        }
-
-        return blocks
-    }
 }

@@ -37,6 +37,17 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    private func openSettings() {
+        tapTab(identifier: "tab_today")
+        let gear = app.buttons["open_settings"]
+        if gear.exists {
+            gear.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+        } else {
+            print("WARNING: settings entry point not found")
+        }
+    }
+
     // MARK: - iPhone 6.9" Screenshots (1320×2868) - iPhone 16 Pro Max
 
     func testiPhone_69_01_Today() {
@@ -64,8 +75,31 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testiPhone_69_06_Settings() {
-        tapTab(identifier: "tab_settings")
+        openSettings()
         capture("iPhone_69_portrait_06_Settings")
+    }
+
+    func testiPhone_69_07_AddTask() {
+        let add = app.buttons["Add new task"]
+        if add.waitForExistence(timeout: 3) {
+            add.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+        } else {
+            print("WARNING: add task entry point not found")
+        }
+        capture("iPhone_69_portrait_07_AddTask")
+    }
+
+    func testiPhone_69_08_Pro() {
+        openSettings()
+        let cell = app.tables.cells.containing(.staticText, identifier: "DailyIQAI Pro").firstMatch
+        if cell.waitForExistence(timeout: 3) {
+            cell.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+        } else {
+            print("WARNING: Pro row not found")
+        }
+        capture("iPhone_69_portrait_08_Pro")
     }
 
     // MARK: - iPhone 6.5" Screenshots (1284×2778) - iPhone 14 Plus
@@ -95,7 +129,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testiPhone_65_06_Settings() {
-        tapTab(identifier: "tab_settings")
+        openSettings()
         capture("iPhone_65_portrait_06_Settings")
     }
 
@@ -126,7 +160,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testiPhone_63_06_Settings() {
-        tapTab(identifier: "tab_settings")
+        openSettings()
         capture("iPhone_63_portrait_06_Settings")
     }
 
@@ -157,7 +191,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testiPad_13_06_Settings() {
-        tapTab(identifier: "tab_settings")
+        openSettings()
         capture("iPad_13_portrait_06_Settings")
     }
 
@@ -188,7 +222,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testiPad_11_06_Settings() {
-        tapTab(identifier: "tab_settings")
+        openSettings()
         capture("iPad_11_portrait_06_Settings")
     }
 }

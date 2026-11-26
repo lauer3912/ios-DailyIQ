@@ -2,28 +2,59 @@ import UIKit
 import SnapKit
 import SwiftUI
 
-class SettingsViewController: UIViewController {
+// MARK: - Settings
+//
+// Grouped list with one brand card on top. Every row keeps the behaviour it had,
+// restyled with icon badges and a single accent.
+
+enum SettingsAccessoryKind {
+    case none
+    case chevron
+    case check
+}
+
+final class SettingsViewController: UIViewController {
 
     private let settingsService = SettingsService.shared
 
-    private lazy var headerLabel: UILabel = {
-        let label = UILabel()
-        label.text = "Settings"
-        label.font = Theme.Typography.heading1()
-        label.textColor = Theme.Colors.txtPrimary
-        label.accessibilityTraits = .header
-        label.isAccessibilityElement = true
-        return label
+    /// Set before presenting modally (from Today) so a close control appears.
+    var isModal = false
+
+    private lazy var closeButton: CircleIconButton = {
+        let button = CircleIconButton(
+            symbol: "xmark",
+            tint: Theme.Colors.textSecondary,
+            size: 36,
+            background: Theme.Colors.surfaceSunken
+        )
+        button.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        button.accessibilityLabel = "Close settings"
+        return button
     }()
 
+    private lazy var header = ScreenHeaderView(
+        title: "Settings",
+        eyebrow: "Preferences",
+        trailing: isModal ? closeButton : nil
+    )
+    private let profileCard = CardView()
+    private let versionLabel = UIFactory.label(
+        font: Theme.Typography.caption(),
+        color: UIColor.white.withAlphaComponent(0.7)
+    )
+
     private lazy var tableView: UITableView = {
-        let tv = UITableView(frame: .zero, style: .insetGrouped)
-        tv.backgroundColor = Theme.Colors.bgPrimary
-        tv.delegate = self
-        tv.dataSource = self
-        tv.register(UITableViewCell.self, forCellReuseIdentifier: "Cell")
-        tv.register(SwitchCell.self, forCellReuseIdentifier: "SwitchCell")
-        return tv
+        let tableView = UITableView(frame: .zero, style: .insetGrouped)
+        tableView.backgroundColor = .clear
+        tableView.delegate = self
+        tableView.dataSource = self
+        tableView.register(SettingsRowCell.self, forCellReuseIdentifier: "Row")
+        tableView.register(SwitchCell.self, forCellReuseIdentifier: "SwitchCell")
+        tableView.showsVerticalScrollIndicator = false
+        tableView.sectionHeaderTopPadding = Theme.Spacing.xs
+        tableView.contentInsetAdjustmentBehavior = .never
+        tableView.contentInset.bottom = Theme.Spacing.xl
+        return tableView
     }()
 
     private enum Section: Int, CaseIterable {
@@ -38,11 +69,11 @@ class SettingsViewController: UIViewController {
 
         var title: String {
             switch self {
-            case .membership: return "Membership & Credits"
+            case .membership: return "Pro"
             case .appearance: return "Appearance"
             case .workday: return "Workday"
             case .notifications: return "Notifications"
-            case .focusMode: return "Focus Mode"
+            case .focusMode: return "Focus"
             case .feedback: return "Feedback"
             case .data: return "Data"
             case .about: return "About"
@@ -54,14 +85,16 @@ class SettingsViewController: UIViewController {
             case .membership: return 1
             case .appearance: return 3
             case .workday: return 3
-            case .notifications: return 2
+            case .notifications: return 1
             case .focusMode: return 2
             case .feedback: return 2
             case .data: return 3
-            case .about: return 3
+            case .about: return 4
             }
         }
     }
+
+    // MARK: - Lifecycle
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -74,19 +107,69 @@ class SettingsViewController: UIViewController {
         tableView.reloadData()
     }
 
+    // MARK: - Setup
+
     private func setupUI() {
         view.backgroundColor = Theme.Colors.bgPrimary
 
-        [headerLabel, tableView].forEach { view.addSubview($0) }
+        [header, profileCard, tableView].forEach { view.addSubview($0) }
 
-        headerLabel.snp.makeConstraints { make in
-            make.top.equalTo(view.safeAreaLayoutGuide).offset(Theme.Spacing.lg)
-            make.leading.equalToSuperview().offset(Theme.Spacing.lg)
+        header.snp.makeConstraints { make in
+            make.top.equalTo(view.safeAreaLayoutGuide).offset(Theme.Spacing.sm)
+            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.page)
+        }
+
+        buildProfileCard()
+
+        profileCard.snp.makeConstraints { make in
+            make.top.equalTo(header.snp.bottom).offset(Theme.Spacing.md)
+            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.page)
         }
 
         tableView.snp.makeConstraints { make in
-            make.top.equalTo(headerLabel.snp.bottom).offset(Theme.Spacing.lg)
+            make.top.equalTo(profileCard.snp.bottom).offset(Theme.Spacing.sm)
             make.leading.trailing.bottom.equalToSuperview()
+        }
+    }
+
+    @objc private func closeTapped() {
+        dismiss(animated: true)
+    }
+
+    private func buildProfileCard() {
+        profileCard.applyGradient(Theme.Gradients.primary, border: nil)
+
+        let mark = IconBadgeView(
+            symbol: "bolt.fill",
+            tint: UIColor(hex: "0B7A5B"),
+            size: 44,
+            filled: false
+        )
+        mark.backgroundColor = UIColor.white.withAlphaComponent(0.9)
+
+        let title = UIFactory.label("DailyIQAI", font: Theme.Typography.heading2(), color: .white)
+        let subtitle = UIFactory.label(
+            "Focus on what matters today",
+            font: Theme.Typography.caption(),
+            color: UIColor.white.withAlphaComponent(0.82)
+        )
+        let textColumn = UIStackView(arrangedSubviews: [title, subtitle])
+        textColumn.axis = .vertical
+        textColumn.spacing = 1
+
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
+        versionLabel.text = "v\(version) (\(build))"
+        versionLabel.accessibilityLabel = "Version \(version), build \(build)"
+
+        let row = UIStackView(arrangedSubviews: [mark, textColumn, UIView(), versionLabel])
+        row.axis = .horizontal
+        row.spacing = Theme.Spacing.md
+        row.alignment = .center
+
+        profileCard.content.addSubview(row)
+        row.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
         }
     }
 }
@@ -96,60 +179,42 @@ class SettingsViewController: UIViewController {
 extension SettingsViewController: UITableViewDelegate, UITableViewDataSource {
 
     func numberOfSections(in tableView: UITableView) -> Int {
-        return Section.allCases.count
+        Section.allCases.count
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return Section(rawValue: section)?.rowCount ?? 0
+        Section(rawValue: section)?.rowCount ?? 0
     }
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        return Section(rawValue: section)?.title
+        Section(rawValue: section)?.title
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        guard let sectionType = Section(rawValue: indexPath.section) else {
-            return UITableViewCell()
-        }
+    func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+        guard let header = view as? UITableViewHeaderFooterView else { return }
+        header.textLabel?.font = Theme.Typography.eyebrow()
+        header.textLabel?.textColor = Theme.Colors.textSecondary
+        header.textLabel?.text = header.textLabel?.text?.uppercased()
+    }
 
-        switch sectionType {
-        case .membership:
-            return membershipCell(for: indexPath)
-        case .appearance:
-            return appearanceCell(for: indexPath)
-        case .workday:
-            return workdayCell(for: indexPath)
-        case .notifications:
-            return notificationsCell(for: indexPath)
-        case .focusMode:
-            return focusModeCell(for: indexPath)
-        case .feedback:
-            return feedbackCell(for: indexPath)
-        case .data:
-            return dataCell(for: indexPath)
-        case .about:
-            return aboutCell(for: indexPath)
-        }
+    func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        54
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        guard let section = Section(rawValue: indexPath.section) else { return }
 
-        guard let sectionType = Section(rawValue: indexPath.section) else { return }
-
-        switch sectionType {
+        switch section {
         case .membership:
-            let hostingVC = UIHostingController(rootView: FreemiumView())
-            present(hostingVC, animated: true)
+            present(UIHostingController(rootView: PaywallView()), animated: true)
         case .appearance:
-            handleAppearanceSelection(indexPath)
+            let themes: [AppTheme] = [.dark, .light, .system]
+            settingsService.updateTheme(themes[indexPath.row])
+            tableView.reloadSections(IndexSet(integer: indexPath.section), with: .automatic)
         case .workday:
             handleWorkdaySelection(indexPath)
-        case .notifications:
-            handleNotificationsSelection(indexPath)
-        case .focusMode:
-            handleFocusModeSelection(indexPath)
-        case .feedback:
+        case .notifications, .focusMode, .feedback:
             break
         case .data:
             handleDataSelection(indexPath)
@@ -158,251 +223,195 @@ extension SettingsViewController: UITableViewDelegate, UITableViewDataSource {
         }
     }
 
-    // MARK: - Cell Creation
-
-    private func membershipCell(for indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-        cell.backgroundColor = Theme.Colors.bgSecondary
-        cell.textLabel?.textColor = Theme.Colors.accentPrimary
-        cell.textLabel?.text = "✨ Cognitive Quota & Pro Membership"
-        cell.accessoryType = .disclosureIndicator
-        return cell
-    }
-
-    private func appearanceCell(for indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-        cell.backgroundColor = Theme.Colors.bgSecondary
-        cell.textLabel?.textColor = Theme.Colors.txtPrimary
-        cell.tintColor = Theme.Colors.accentPrimary
-        cell.accessoryType = .none
-
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        guard let section = Section(rawValue: indexPath.section) else { return UITableViewCell() }
         let settings = settingsService.settings
 
-        switch indexPath.row {
-        case 0:
-            cell.textLabel?.text = "Dark Mode"
-            cell.accessoryType = settings.theme == .dark ? .checkmark : .none
-        case 1:
-            cell.textLabel?.text = "Light Mode"
-            cell.accessoryType = settings.theme == .light ? .checkmark : .none
-        case 2:
-            cell.textLabel?.text = "Follow System"
-            cell.accessoryType = settings.theme == .system ? .checkmark : .none
-        default:
-            break
-        }
+        switch section {
+        case .membership:
+            return row(
+                tableView,
+                indexPath,
+                icon: "sparkles",
+                tint: Theme.Colors.accent,
+                title: "DailyIQAI Pro",
+                detail: "Included",
+                accessory: .chevron
+            )
 
-        return cell
+        case .appearance:
+            let themes: [(String, String, AppTheme)] = [
+                ("moon.fill", "Dark", .dark),
+                ("sun.max.fill", "Light", .light),
+                ("circle.lefthalf.filled", "Follow System", .system)
+            ]
+            let theme = themes[indexPath.row]
+            return row(
+                tableView,
+                indexPath,
+                icon: theme.0,
+                tint: Theme.Colors.dataIndigo,
+                title: theme.1,
+                detail: nil,
+                accessory: settings.theme == theme.2 ? .check : .none
+            )
+
+        case .workday:
+            switch indexPath.row {
+            case 0:
+                return row(tableView, indexPath, icon: "play.circle.fill", tint: Theme.Colors.dataGreen,
+                           title: "Start hour", detail: String(format: "%02d:00", settings.workdayStartHour), accessory: .chevron)
+            case 1:
+                return row(tableView, indexPath, icon: "stop.circle.fill", tint: Theme.Colors.dataOrange,
+                           title: "End hour", detail: String(format: "%02d:00", settings.workdayEndHour), accessory: .chevron)
+            default:
+                return row(tableView, indexPath, icon: "calendar", tint: Theme.Colors.dataTeal,
+                           title: "Work days", detail: workDaysDisplay(settings.workDays), accessory: .chevron)
+            }
+
+        case .notifications:
+            let cell = tableView.dequeueReusableCell(withIdentifier: "SwitchCell", for: indexPath) as! SwitchCell
+            cell.configure(icon: "bell.fill", tint: Theme.Colors.dataPink,
+                           title: "Notifications", isOn: settings.notificationsEnabled) { [weak self] isOn in
+                self?.settingsService.toggleNotifications(isOn)
+            }
+            return cell
+
+        case .focusMode:
+            let cell = tableView.dequeueReusableCell(withIdentifier: "SwitchCell", for: indexPath) as! SwitchCell
+            if indexPath.row == 0 {
+                cell.configure(icon: "timer", tint: Theme.Colors.primary,
+                               title: "Focus mode", isOn: settings.focusModeEnabled) { [weak self] isOn in
+                    self?.settingsService.toggleFocusMode(isOn)
+                }
+            } else {
+                cell.configure(icon: "moon.zzz.fill", tint: Theme.Colors.dataIndigo,
+                               title: "Do not disturb", isOn: settings.doNotDisturbEnabled) { [weak self] isOn in
+                    self?.settingsService.toggleDoNotDisturb(isOn)
+                }
+            }
+            return cell
+
+        case .feedback:
+            let cell = tableView.dequeueReusableCell(withIdentifier: "SwitchCell", for: indexPath) as! SwitchCell
+            if indexPath.row == 0 {
+                cell.configure(icon: "speaker.wave.2.fill", tint: Theme.Colors.dataPurple,
+                               title: "Sound effects", isOn: settings.soundEffectsEnabled) { [weak self] isOn in
+                    self?.settingsService.toggleSoundEffects(isOn)
+                }
+            } else {
+                cell.configure(icon: "hand.tap.fill", tint: Theme.Colors.dataTeal,
+                               title: "Haptics", isOn: settings.hapticFeedbackEnabled) { [weak self] isOn in
+                    self?.settingsService.toggleHapticFeedback(isOn)
+                }
+            }
+            return cell
+
+        case .data:
+            switch indexPath.row {
+            case 0:
+                let cell = tableView.dequeueReusableCell(withIdentifier: "SwitchCell", for: indexPath) as! SwitchCell
+                cell.configure(icon: "icloud.fill", tint: Theme.Colors.info,
+                               title: "iCloud sync", isOn: settings.iCloudSyncEnabled) { [weak self] isOn in
+                    self?.settingsService.toggleICloudSync(isOn)
+                }
+                return cell
+            case 1:
+                return row(tableView, indexPath, icon: "square.and.arrow.up", tint: Theme.Colors.dataGreen,
+                           title: "Export data", detail: nil, accessory: .chevron)
+            default:
+                return row(tableView, indexPath, icon: "square.and.arrow.down", tint: Theme.Colors.dataIndigo,
+                           title: "Import data", detail: nil, accessory: .chevron)
+            }
+
+        case .about:
+            switch indexPath.row {
+            case 0:
+                return row(tableView, indexPath, icon: "hand.raised.fill", tint: Theme.Colors.dataTeal,
+                           title: "Privacy Policy", detail: nil, accessory: .chevron)
+            case 1:
+                return row(tableView, indexPath, icon: "doc.text.fill", tint: Theme.Colors.textSecondary,
+                           title: "Terms of Service", detail: nil, accessory: .chevron)
+            case 2:
+                return row(tableView, indexPath, icon: "star.fill", tint: Theme.Colors.accent,
+                           title: "Rate DailyIQAI", detail: nil, accessory: .chevron)
+            default:
+                return row(tableView, indexPath, icon: "info.circle.fill", tint: Theme.Colors.textSecondary,
+                           title: "Version", detail: versionLabel.text, accessory: .none)
+            }
+        }
     }
 
-    private func workdayCell(for indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-        cell.backgroundColor = Theme.Colors.bgSecondary
-        cell.textLabel?.textColor = Theme.Colors.txtPrimary
-        cell.accessoryType = .disclosureIndicator
+    // MARK: - Cell helpers
 
-        let settings = settingsService.settings
-
-        switch indexPath.row {
-        case 0:
-            cell.textLabel?.text = "Start Hour"
-            cell.detailTextLabel?.text = String(format: "%02d:00", settings.workdayStartHour)
-        case 1:
-            cell.textLabel?.text = "End Hour"
-            cell.detailTextLabel?.text = String(format: "%02d:00", settings.workdayEndHour)
-        case 2:
-            cell.textLabel?.text = "Work Days"
-            cell.detailTextLabel?.text = workDaysDisplay(settings.workDays)
-        default:
-            break
-        }
-
+    private func row(
+        _ tableView: UITableView,
+        _ indexPath: IndexPath,
+        icon: String,
+        tint: UIColor,
+        title: String,
+        detail: String?,
+        accessory: SettingsAccessoryKind
+    ) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "Row", for: indexPath) as! SettingsRowCell
+        cell.configure(icon: icon, tint: tint, title: title, detail: detail, accessory: accessory)
         return cell
     }
 
     private func workDaysDisplay(_ days: [Int]) -> String {
-        let dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-        let selected = days.map { dayNames[$0 - 1] }.joined(separator: ", ")
-        return selected.isEmpty ? "None" : selected
-    }
-
-    private func notificationsCell(for indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "SwitchCell", for: indexPath) as! SwitchCell
-
-        switch indexPath.row {
-        case 0:
-            cell.configure(title: "Enable Notifications", isOn: true) { [weak self] isOn in
-                // Handle notifications toggle
-            }
-        case 1:
-            let settings = settingsService.settings
-            cell.configure(title: "Morning Briefing", isOn: true) { [weak self] isOn in
-                // Handle briefing toggle
-            }
+        let sorted = Set(days.filter { (1...7).contains($0) }).sorted()
+        switch sorted {
+        case []: return "None"
+        case [1, 2, 3, 4, 5]: return "Weekdays"
+        case [2, 3, 4, 5, 6]: return "Mon–Fri"
+        case [1, 2, 3, 4, 5, 6, 7]: return "Every day"
         default:
-            break
+            let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+            return sorted.map { names[$0 - 1] }.joined(separator: ", ")
         }
-
-        return cell
     }
 
-    private func focusModeCell(for indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "SwitchCell", for: indexPath) as! SwitchCell
-
-        switch indexPath.row {
-        case 0:
-            let settings = settingsService.settings
-            cell.configure(title: "Focus Mode", isOn: settings.focusModeEnabled) { [weak self] isOn in
-                self?.settingsService.toggleFocusMode(isOn)
-            }
-        case 1:
-            let settings = settingsService.settings
-            cell.configure(title: "Do Not Disturb", isOn: settings.doNotDisturbEnabled) { [weak self] isOn in
-                self?.settingsService.toggleDoNotDisturb(isOn)
-            }
-        default:
-            break
-        }
-
-        return cell
-    }
-
-    private func feedbackCell(for indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "SwitchCell", for: indexPath) as! SwitchCell
-        let settings = settingsService.settings
-
-        switch indexPath.row {
-        case 0:
-            cell.configure(title: "Sound Effects", isOn: settings.soundEffectsEnabled) { [weak self] isOn in
-                self?.settingsService.toggleSoundEffects(isOn)
-            }
-        case 1:
-            cell.configure(title: "Haptic Feedback", isOn: settings.hapticFeedbackEnabled) { [weak self] isOn in
-                self?.settingsService.toggleHapticFeedback(isOn)
-            }
-        default:
-            break
-        }
-
-        return cell
-    }
-
-    private func dataCell(for indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-        cell.backgroundColor = Theme.Colors.bgSecondary
-        cell.textLabel?.textColor = Theme.Colors.txtPrimary
-        cell.accessoryType = .disclosureIndicator
-
-        switch indexPath.row {
-        case 0:
-            cell.textLabel?.text = "iCloud Sync"
-            let syncCell = tableView.dequeueReusableCell(withIdentifier: "SwitchCell", for: indexPath) as! SwitchCell
-            let settings = settingsService.settings
-            syncCell.configure(title: "iCloud Sync", isOn: settings.iCloudSyncEnabled) { [weak self] isOn in
-                self?.settingsService.toggleICloudSync(isOn)
-            }
-            return syncCell
-        case 1:
-            cell.textLabel?.text = "Export Data"
-            cell.accessoryType = .disclosureIndicator
-        case 2:
-            cell.textLabel?.text = "Import Data"
-            cell.accessoryType = .disclosureIndicator
-        default:
-            break
-        }
-
-        return cell
-    }
-
-    private func aboutCell(for indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "Cell", for: indexPath)
-        cell.backgroundColor = Theme.Colors.bgSecondary
-        cell.textLabel?.textColor = Theme.Colors.txtPrimary
-
-        switch indexPath.row {
-        case 0:
-            cell.textLabel?.text = "Privacy Policy"
-            cell.accessoryType = .disclosureIndicator
-        case 1:
-            cell.textLabel?.text = "Terms of Service"
-            cell.accessoryType = .disclosureIndicator
-        case 2:
-            cell.textLabel?.text = "Rate App"
-            cell.accessoryType = .disclosureIndicator
-        default:
-            break
-        }
-
-        return cell
-    }
-
-    // MARK: - Selection Handlers
-
-    private func handleAppearanceSelection(_ indexPath: IndexPath) {
-        let themes: [AppTheme] = [.dark, .light, .system]
-        let theme = themes[indexPath.row]
-        settingsService.updateTheme(theme)
-        tableView.reloadSections(IndexSet(integer: indexPath.section), with: .automatic)
-    }
+    // MARK: - Handlers
 
     private func handleWorkdaySelection(_ indexPath: IndexPath) {
         switch indexPath.row {
         case 0:
             showHourPicker(title: "Workday Start", currentHour: settingsService.settings.workdayStartHour) { [weak self] hour in
-                guard let self = self else { return }
+                guard let self else { return }
                 let current = self.settingsService.settings
                 self.settingsService.updateWorkday(hour, current.workdayEndHour, current.workDays)
-                self.tableView.reloadSections(IndexSet(integer: indexPath.section), with: .automatic)
+                self.tableView.reloadSections(IndexSet(integer: Section.workday.rawValue), with: .automatic)
             }
         case 1:
             showHourPicker(title: "Workday End", currentHour: settingsService.settings.workdayEndHour) { [weak self] hour in
-                guard let self = self else { return }
+                guard let self else { return }
                 let current = self.settingsService.settings
                 self.settingsService.updateWorkday(current.workdayStartHour, hour, current.workDays)
-                self.tableView.reloadSections(IndexSet(integer: indexPath.section), with: .automatic)
+                self.tableView.reloadSections(IndexSet(integer: Section.workday.rawValue), with: .automatic)
             }
-        case 2:
-            showWorkDaysPicker()
         default:
-            break
+            showWorkDaysPicker()
         }
-    }
-
-    private func handleNotificationsSelection(_ indexPath: IndexPath) {
-        // Handle notification settings
-    }
-
-    private func handleFocusModeSelection(_ indexPath: IndexPath) {
-        // Focus mode handled by switches
     }
 
     private func handleDataSelection(_ indexPath: IndexPath) {
         switch indexPath.row {
-        case 1:
-            exportData()
-        case 2:
-            importData()
-        default:
-            break
+        case 1: exportData()
+        case 2: importData()
+        default: break
         }
     }
 
     private func handleAboutSelection(_ indexPath: IndexPath) {
         switch indexPath.row {
         case 0:
-            // Open privacy policy
             if let url = URL(string: "https://lauer3912.github.io/ios-DailyIQ/docs/PrivacyPolicy.html") {
                 UIApplication.shared.open(url)
             }
         case 1:
-            // Open terms of service
             if let url = URL(string: "https://lauer3912.github.io/ios-DailyIQ/docs/TermsOfService.html") {
                 UIApplication.shared.open(url)
             }
-        case 2:
-            // Rate app - would use SKStoreReviewController in production
-            break
         default:
             break
         }
@@ -424,6 +433,10 @@ extension SettingsViewController: UITableViewDelegate, UITableViewDataSource {
         }
 
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        if let popover = alert.popoverPresentationController {
+            popover.sourceView = view
+            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+        }
         present(alert, animated: true)
     }
 
@@ -436,7 +449,7 @@ extension SettingsViewController: UITableViewDelegate, UITableViewDataSource {
         for (index, day) in days.enumerated() {
             let weekday = index + 1
             let action = UIAlertAction(title: day, style: .default) { [weak self] _ in
-                guard let self = self else { return }
+                guard let self else { return }
                 var newDays = self.settingsService.settings.workDays
                 if newDays.contains(weekday) {
                     newDays.removeAll { $0 == weekday }
@@ -455,28 +468,31 @@ extension SettingsViewController: UITableViewDelegate, UITableViewDataSource {
         }
 
         alert.addAction(UIAlertAction(title: "Done", style: .cancel))
+        if let popover = alert.popoverPresentationController {
+            popover.sourceView = view
+            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+        }
         present(alert, animated: true)
     }
 
-    // MARK: - Data Export/Import
+    // MARK: - Export / Import
 
     private func exportData() {
         let settings = settingsService.settings
-        if let data = try? JSONEncoder().encode(settings) {
-            let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-            let fileURL = documentsPath.appendingPathComponent("dailyiq_settings.json")
-            do {
-                try data.write(to: fileURL)
-                showAlert(title: "Export Successful", message: "Settings exported to Documents/dailyiq_settings.json")
-            } catch {
-                showAlert(title: "Export Failed", message: error.localizedDescription)
-            }
+        guard let data = try? JSONEncoder().encode(settings),
+              let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let fileURL = documents.appendingPathComponent("dailyiq_settings.json")
+        do {
+            try data.write(to: fileURL)
+            showAlert(title: "Export Successful", message: "Settings exported to Documents/dailyiq_settings.json")
+        } catch {
+            showAlert(title: "Export Failed", message: error.localizedDescription)
         }
     }
 
     private func importData() {
-        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        let fileURL = documentsPath.appendingPathComponent("dailyiq_settings.json")
+        guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let fileURL = documents.appendingPathComponent("dailyiq_settings.json")
 
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             showAlert(title: "Import Failed", message: "No backup file found")
@@ -485,8 +501,8 @@ extension SettingsViewController: UITableViewDelegate, UITableViewDataSource {
 
         do {
             let data = try Data(contentsOf: fileURL)
-            let importedSettings = try JSONDecoder().decode(UserSettings.self, from: data)
-            settingsService.saveUserSettings(importedSettings)
+            let imported = try JSONDecoder().decode(UserSettings.self, from: data)
+            settingsService.saveUserSettings(imported)
             showAlert(title: "Import Successful", message: "Settings imported successfully")
             tableView.reloadData()
         } catch {
@@ -501,61 +517,178 @@ extension SettingsViewController: UITableViewDelegate, UITableViewDataSource {
     }
 }
 
-// MARK: - SwitchCell
+// MARK: - SettingsRowCell
 
-class SwitchCell: UITableViewCell {
+final class SettingsRowCell: UITableViewCell {
 
-    private let titleLabel = UILabel()
-    private let toggleSwitch = UISwitch()
-    private var onToggle: ((Bool) -> Void)?
+    private let badgeContainer = UIView()
+    private let titleLabel = UIFactory.label(font: Theme.Typography.body(), color: Theme.Colors.textPrimary)
+    private let detailLabel = UIFactory.label(
+        font: Theme.Typography.caption(),
+        color: Theme.Colors.textSecondary,
+        alignment: .right
+    )
+    private let iconView = UIImageView()
+    private let checkView = UIFactory.icon("checkmark", size: 14, weight: .bold, tint: Theme.Colors.primary)
+    private let chevronView = UIFactory.icon("chevron.right", size: 12, weight: .semibold, tint: Theme.Colors.textTertiary)
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
-        setupUI()
+
+        backgroundColor = Theme.Colors.surface
+        selectionStyle = .default
+
+        badgeContainer.layer.cornerRadius = 8
+        badgeContainer.layer.cornerCurve = .continuous
+        badgeContainer.addSubview(iconView)
+        iconView.snp.makeConstraints { make in
+            make.center.equalToSuperview()
+        }
+
+        contentView.addSubview(badgeContainer)
+        contentView.addSubview(titleLabel)
+        contentView.addSubview(detailLabel)
+        contentView.addSubview(checkView)
+        contentView.addSubview(chevronView)
+
+        badgeContainer.snp.makeConstraints { make in
+            make.leading.equalToSuperview().offset(Theme.Spacing.md)
+            make.centerY.equalToSuperview()
+            make.width.height.equalTo(30)
+        }
+
+        titleLabel.snp.makeConstraints { make in
+            make.leading.equalTo(badgeContainer.snp.trailing).offset(Theme.Spacing.md)
+            make.centerY.equalToSuperview()
+        }
+
+        detailLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        detailLabel.snp.makeConstraints { make in
+            make.trailing.equalTo(chevronView.snp.leading).offset(-Theme.Spacing.sm)
+            make.centerY.equalToSuperview()
+            make.leading.greaterThanOrEqualTo(titleLabel.snp.trailing).offset(Theme.Spacing.sm)
+        }
+
+        checkView.snp.makeConstraints { make in
+            make.trailing.equalToSuperview().offset(-Theme.Spacing.md)
+            make.centerY.equalToSuperview()
+        }
+
+        chevronView.snp.makeConstraints { make in
+            make.trailing.equalToSuperview().offset(-Theme.Spacing.md)
+            make.centerY.equalToSuperview()
+        }
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func setupUI() {
-        backgroundColor = Theme.Colors.bgSecondary
+    func configure(icon: String, tint: UIColor, title: String, detail: String?, accessory: SettingsAccessoryKind) {
+        iconView.image = UIImage(
+            systemName: icon,
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+        )
+        iconView.tintColor = tint
+        badgeContainer.backgroundColor = tint.withAlphaComponent(0.14)
+
+        titleLabel.text = title
+        detailLabel.text = detail
+        detailLabel.isHidden = detail == nil
+
+        switch accessory {
+        case .none:
+            chevronView.isHidden = true
+            checkView.isHidden = true
+        case .chevron:
+            chevronView.isHidden = false
+            checkView.isHidden = true
+        case .check:
+            chevronView.isHidden = true
+            checkView.isHidden = false
+        }
+
+        accessibilityLabel = detail == nil ? title : "\(title), \(detail ?? "")"
+        accessibilityTraits = .button
+    }
+}
+
+// MARK: - SwitchCell
+
+final class SwitchCell: UITableViewCell {
+
+    private let badgeContainer = UIView()
+    private let iconView = UIImageView()
+    private let titleLabel = UIFactory.label(font: Theme.Typography.body(), color: Theme.Colors.textPrimary)
+    private let toggle = UISwitch()
+    private var onToggle: ((Bool) -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+
+        backgroundColor = Theme.Colors.surface
         selectionStyle = .none
 
-        titleLabel.font = Theme.Typography.body()
-        titleLabel.textColor = Theme.Colors.txtPrimary
+        badgeContainer.layer.cornerRadius = 8
+        badgeContainer.layer.cornerCurve = .continuous
+        badgeContainer.addSubview(iconView)
+        iconView.snp.makeConstraints { $0.center.equalToSuperview() }
 
-        toggleSwitch.onTintColor = Theme.Colors.accentPrimary
-        toggleSwitch.addTarget(self, action: #selector(switchChanged), for: .valueChanged)
+        toggle.onTintColor = Theme.Colors.primary
+        toggle.addTarget(self, action: #selector(switchChanged), for: .valueChanged)
 
-        contentView.addSubview(titleLabel)
-        contentView.addSubview(toggleSwitch)
+        [badgeContainer, titleLabel, toggle].forEach { contentView.addSubview($0) }
+
+        badgeContainer.snp.makeConstraints { make in
+            make.leading.equalToSuperview().offset(Theme.Spacing.md)
+            make.centerY.equalToSuperview()
+            make.width.height.equalTo(30)
+        }
 
         titleLabel.snp.makeConstraints { make in
-            make.leading.equalToSuperview().offset(Theme.Spacing.md)
+            make.leading.equalTo(badgeContainer.snp.trailing).offset(Theme.Spacing.md)
             make.centerY.equalToSuperview()
         }
 
-        toggleSwitch.snp.makeConstraints { make in
+        toggle.snp.makeConstraints { make in
             make.trailing.equalToSuperview().offset(-Theme.Spacing.md)
             make.centerY.equalToSuperview()
+            make.leading.greaterThanOrEqualTo(titleLabel.snp.trailing).offset(Theme.Spacing.sm)
         }
     }
 
-    func configure(title: String, isOn: Bool, onToggle: @escaping (Bool) -> Void) {
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(
+        icon: String,
+        tint: UIColor,
+        title: String,
+        isOn: Bool,
+        enabled: Bool = true,
+        onToggle: @escaping (Bool) -> Void
+    ) {
+        iconView.image = UIImage(
+            systemName: icon,
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+        )
+        iconView.tintColor = tint
+        badgeContainer.backgroundColor = tint.withAlphaComponent(0.14)
+
         titleLabel.text = title
-        toggleSwitch.isOn = isOn
+        toggle.isOn = isOn
+        toggle.isEnabled = enabled
+        toggle.accessibilityLabel = title
         self.onToggle = onToggle
 
-        isAccessibilityElement = true
         accessibilityLabel = title
-        accessibilityHint = "Double tap to \(isOn ? "disable" : "enable")"
-        accessibilityTraits = .button
         accessibilityValue = isOn ? "On" : "Off"
     }
 
     @objc private func switchChanged() {
-        onToggle?(toggleSwitch.isOn)
-        accessibilityValue = toggleSwitch.isOn ? "On" : "Off"
+        onToggle?(toggle.isOn)
+        accessibilityValue = toggle.isOn ? "On" : "Off"
+        HapticManager.shared.selection()
     }
 }

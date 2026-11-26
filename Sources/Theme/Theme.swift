@@ -1,149 +1,137 @@
 import UIKit
 
+// MARK: - Design tokens
+//
+// DailyIQ 2.0 visual language, modelled on VitaMindGo:
+//
+//   • Apple-native foundations: semantic system colours for chrome, so light,
+//     dark, Increase Contrast and accessibility settings are handled by iOS.
+//   • SF Pro with Dynamic Type-friendly text styles; rounded numerals only
+//     where a number is the hero (energy ring, timer, scores).
+//   • One grouped background, cards at 22pt continuous radius, generous
+//     whitespace, and a single emerald brand gradient.
+//
+// Brand colours are fixed; chrome comes from system semantics.
+
 enum Theme {
 
-    // MARK: - Colors (Approved UI Colors)
+    // MARK: - Colors
 
     enum Colors {
-        // MARK: Dark Theme (Default)
-        static let backgroundPrimary = UIColor(hex: "#0F0F14")
-        static let backgroundSecondary = UIColor(hex: "#18181F")
-        static let backgroundTertiary = UIColor(hex: "#232329")
-        static let backgroundCard = UIColor(hex: "#1C1C24")
+        // ── Brand ────────────────────────────────────────────────────────
+        /// Deep emerald: AA on white in light, bright enough on near-black.
+        static let primary = UIColor(lightHex: "0B7A5B", darkHex: "4CD9A9")
+        static let primaryBright = UIColor(lightHex: "12A594", darkHex: "6EE7C8")
+        /// Content placed on a primary-filled surface.
+        static let onPrimary = UIColor(lightHex: "FFFFFF", darkHex: "06120D")
+        static let secondary = UIColor(lightHex: "C2410C", darkHex: "FF9F6B")
+        static let accent = UIColor(lightHex: "8A5A00", darkHex: "FFD166")
 
-        // Approved Primary Colors
-        static let accentPrimary = UIColor(hex: "#9B8FE8")     // Violet
-        static let accentSecondary = UIColor(hex: "#6EE7B7")   // Mint Green
-        static let accentWarm = UIColor(hex: "#FCD34D")       // Amber
+        // ── Chrome (system semantic) ─────────────────────────────────────
+        static let bgPrimary = UIColor.systemGroupedBackground
+        static let surface = UIColor.secondarySystemGroupedBackground
+        static let surfaceSunken = UIColor.tertiarySystemFill
+        static let fill = UIColor.quaternarySystemFill
+        static let separator = UIColor.separator
+        static let border = UIColor.separator.withAlphaComponent(0.55)
 
-        // Dark mode text
-        static let textPrimary = UIColor(hex: "#FFFFFF")
-        static let textSecondary = UIColor(hex: "#A1A1AA")
-        static let textTertiary = UIColor(hex: "#52525B")
+        static let textPrimary = UIColor.label
+        static let textSecondary = UIColor.secondaryLabel
+        static let textTertiary = UIColor.tertiaryLabel
 
-        // Dark mode UI
-        static let border = UIColor(hex: "#27272A")
-        static let separator = UIColor(hex: "#27272A")
+        // ── Status ───────────────────────────────────────────────────────
+        static let success = UIColor.systemGreen
+        static let warning = UIColor.systemOrange
+        static let destructive = UIColor.systemRed
+        static let info = UIColor.systemBlue
 
-        // Status Colors
-        static let success = UIColor(hex: "#6EE7B7")
-        static let warning = UIColor(hex: "#FCD34D")
-        static let destructive = UIColor(hex: "#EF4444")
-        static let info = UIColor(hex: "#9B8FE8")
+        // ── Data categories (stable across themes) ───────────────────────
+        static let dataGreen = UIColor.systemGreen
+        static let dataIndigo = UIColor.systemIndigo
+        static let dataPink = UIColor.systemPink
+        static let dataTeal = UIColor.systemTeal
+        static let dataPurple = UIColor.systemPurple
+        static let dataOrange = UIColor.systemOrange
 
-        // MARK: Light Theme
-        static let lightBackgroundPrimary = UIColor(hex: "#FFFFFF")
-        static let lightBackgroundSecondary = UIColor(hex: "#F5F5F7")
-        static let lightBackgroundTertiary = UIColor(hex: "#E8E8EC")
-        static let lightBackgroundCard = UIColor(hex: "#FFFFFF")
+        // ── Hero surface ─────────────────────────────────────────────────
+        /// The deep green focus card, the one dark surface in a light app.
+        static let heroTop = UIColor(lightHex: "0C3B31", darkHex: "0E4A3D")
+        static let heroBottom = UIColor(lightHex: "06100D", darkHex: "06120E")
+        /// Mint call-to-action inside the hero card.
+        static let heroAction = UIColor(hex: "5CE0B4")
 
-        // Light mode text
-        static let lightTextPrimary = UIColor(hex: "#18181B")
-        static let lightTextSecondary = UIColor(hex: "#52525B")
-        static let lightTextTertiary = UIColor(hex: "#A1A1AA")
+    }
 
-        // Light mode UI
-        static let lightBorder = UIColor(hex: "#E4E4E7")
-        static let lightSeparator = UIColor(hex: "#E4E4E7")
+    // MARK: - Gradients
 
-        // MARK: Dynamic Colors (auto dark/light)
-        static var isDarkMode: Bool {
-            return UIScreen.main.traitCollection.userInterfaceStyle == .dark
-        }
-
-        static var bgPrimary: UIColor {
-            isDarkMode ? backgroundPrimary : lightBackgroundPrimary
-        }
-
-        static var bgSecondary: UIColor {
-            isDarkMode ? backgroundSecondary : lightBackgroundSecondary
-        }
-
-        static var bgTertiary: UIColor {
-            isDarkMode ? backgroundTertiary : lightBackgroundTertiary
-        }
-
-        static var bgCard: UIColor {
-            isDarkMode ? backgroundCard : lightBackgroundCard
-        }
-
-        static var txtPrimary: UIColor {
-            isDarkMode ? textPrimary : lightTextPrimary
-        }
-
-        static var txtSecondary: UIColor {
-            isDarkMode ? textSecondary : lightTextSecondary
-        }
-
-        static var txtTertiary: UIColor {
-            isDarkMode ? textTertiary : lightTextTertiary
-        }
-
-        static var borderColor: UIColor {
-            isDarkMode ? border : lightBorder
-        }
-
-        static var separatorColor: UIColor {
-            isDarkMode ? separator : lightSeparator
-        }
-
-        // Accent colors remain same in both modes
-        static let primary = accentPrimary
-        static let secondary = accentSecondary
-        static let warm = accentWarm
+    enum Gradients {
+        static var primary: [UIColor] { [Colors.primary, Colors.primaryBright] }
+        static var hero: [UIColor] { [Colors.heroTop, Colors.heroBottom] }
     }
 
     // MARK: - Spacing
 
     enum Spacing {
+        static let xxs: CGFloat = 2
         static let xs: CGFloat = 4
         static let sm: CGFloat = 8
-        static let md: CGFloat = 16
-        static let lg: CGFloat = 24
-        static let xl: CGFloat = 32
-        static let xxl: CGFloat = 48
+        static let md: CGFloat = 14
+        static let lg: CGFloat = 20
+        static let xl: CGFloat = 28
+        static let xxl: CGFloat = 40
+        /// Standard page inset.
+        static let page: CGFloat = 20
     }
 
     // MARK: - Corner Radius
 
     enum CornerRadius {
-        static let card: CGFloat = 16
-        static let button: CGFloat = 12
-        static let small: CGFloat = 8
-        static let large: CGFloat = 24
+        static let small: CGFloat = 10
+        static let button: CGFloat = 16
+        static let card: CGFloat = 22
+        static let large: CGFloat = 28
+        static let pill: CGFloat = 999
     }
 
     // MARK: - Shadows
 
     enum Shadow {
+        /// Cards sit on a grouped background with almost no lift.
         static func card(_ view: UIView) {
             view.layer.shadowColor = UIColor.black.cgColor
-            view.layer.shadowOffset = CGSize(width: 0, height: 4)
-            view.layer.shadowRadius = 12
-            view.layer.shadowOpacity = 0.3
+            view.layer.shadowOffset = CGSize(width: 0, height: 3)
+            view.layer.shadowRadius = 10
+            view.layer.shadowOpacity = 0.05
         }
 
         static func button(_ view: UIView) {
             view.layer.shadowColor = UIColor.black.cgColor
-            view.layer.shadowOffset = CGSize(width: 0, height: 2)
-            view.layer.shadowRadius = 8
-            view.layer.shadowOpacity = 0.2
+            view.layer.shadowOffset = CGSize(width: 0, height: 4)
+            view.layer.shadowRadius = 10
+            view.layer.shadowOpacity = 0.16
         }
     }
 
     // MARK: - Typography
+    //
+    // System text styles so Dynamic Type keeps working. Rounded faces are for
+    // hero numerals only, the way Apple Activity treats its rings.
 
     enum Typography {
+        static func display() -> UIFont {
+            .systemFont(ofSize: 34, weight: .bold)
+        }
+
         static func heading1() -> UIFont {
-            .systemFont(ofSize: 28, weight: .bold)
+            .systemFont(ofSize: 30, weight: .bold)
         }
 
         static func heading2() -> UIFont {
-            .systemFont(ofSize: 22, weight: .semibold)
+            .systemFont(ofSize: 20, weight: .semibold)
         }
 
         static func heading3() -> UIFont {
-            .systemFont(ofSize: 18, weight: .semibold)
+            .systemFont(ofSize: 17, weight: .semibold)
         }
 
         static func body() -> UIFont {
@@ -162,29 +150,44 @@ enum Theme {
             .systemFont(ofSize: 13, weight: .semibold)
         }
 
+        /// Small sentence-case section caption above a value.
+        static func eyebrow() -> UIFont {
+            .systemFont(ofSize: 12, weight: .semibold)
+        }
+
+        /// Hero numeral: rounded, tabular by default in labels that need it.
+        static func statNumber(_ size: CGFloat = 30) -> UIFont {
+            .systemFont(ofSize: size, weight: .bold).withDesign(.rounded)
+                ?? .systemFont(ofSize: size, weight: .bold)
+        }
+
+        /// Rounded, monospaced digits for timers and clock values.
+        static func timer(_ size: CGFloat = 40) -> UIFont {
+            let digits = UIFont.monospacedDigitSystemFont(ofSize: size, weight: .bold)
+            return digits.withDesign(.rounded) ?? digits
+        }
+
         static func mono() -> UIFont {
-            .monospacedSystemFont(ofSize: 16, weight: .medium)
+            .monospacedDigitSystemFont(ofSize: 16, weight: .semibold)
         }
 
         static func tabBar() -> UIFont {
             .systemFont(ofSize: 10, weight: .medium)
         }
     }
-
-    // MARK: - Animation
-
-    enum Animation {
-        static let fast: TimeInterval = 0.2
-        static let normal: TimeInterval = 0.3
-        static let slow: TimeInterval = 0.5
-
-        static func spring() -> (damping: CGFloat, velocity: CGFloat) {
-            (damping: 0.8, velocity: 0.5)
-        }
-    }
 }
 
-// MARK: - UIColor Extension
+// MARK: - Font helpers
+
+extension UIFont {
+    func withDesign(_ design: UIFontDescriptor.SystemDesign) -> UIFont? {
+        guard let descriptor = fontDescriptor.withDesign(design) else { return nil }
+        return UIFont(descriptor: descriptor, size: pointSize)
+    }
+
+}
+
+// MARK: - UIColor Extensions
 
 extension UIColor {
     convenience init(hex: String) {
@@ -209,14 +212,13 @@ extension UIColor {
             alpha: CGFloat(a) / 255
         )
     }
-}
 
-// MARK: - Animation Helpers
-
-struct AnimationConfig {
-    let damping: CGFloat
-    let velocity: CGFloat
-
-    static let `default` = AnimationConfig(damping: 1.0, velocity: 0.0)
-    static let spring = AnimationConfig(damping: 0.8, velocity: 0.5)
+    /// Dynamic colour that swaps between a light and a dark variant.
+    convenience init(lightHex: String, darkHex: String) {
+        let light = UIColor(hex: lightHex)
+        let dark = UIColor(hex: darkHex)
+        self.init { traits in
+            traits.userInterfaceStyle == .dark ? dark : light
+        }
+    }
 }
