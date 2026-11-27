@@ -116,19 +116,26 @@ final class SettingsViewController: UIViewController {
 
         header.snp.makeConstraints { make in
             make.top.equalTo(view.safeAreaLayoutGuide).offset(Theme.Spacing.sm)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.page)
+            make.centerX.equalToSuperview()
+            make.width.equalToSuperview().offset(-Theme.Spacing.page * 2).priority(999)
+            make.width.lessThanOrEqualTo(PageLayout.readableWidth)
         }
 
         buildProfileCard()
 
         profileCard.snp.makeConstraints { make in
             make.top.equalTo(header.snp.bottom).offset(Theme.Spacing.md)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.page)
+            make.centerX.equalToSuperview()
+            make.width.equalToSuperview().offset(-Theme.Spacing.page * 2).priority(999)
+            make.width.lessThanOrEqualTo(PageLayout.readableWidth)
         }
 
         tableView.snp.makeConstraints { make in
             make.top.equalTo(profileCard.snp.bottom).offset(Theme.Spacing.sm)
-            make.leading.trailing.bottom.equalToSuperview()
+            make.bottom.equalToSuperview()
+            make.centerX.equalToSuperview()
+            make.width.equalToSuperview().priority(999)
+            make.width.lessThanOrEqualTo(PageLayout.readableWidth)
         }
     }
 

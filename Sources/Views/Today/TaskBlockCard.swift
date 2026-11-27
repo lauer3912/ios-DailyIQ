@@ -10,8 +10,6 @@ final class TaskBlockCard: UIView {
 
     private let taskBlock: TaskBlock
 
-    private let startLabel = UIFactory.label(font: Theme.Typography.captionBold(), color: Theme.Colors.textSecondary)
-    private let endLabel = UIFactory.label(font: Theme.Typography.caption(), color: Theme.Colors.textTertiary)
     private let titleLabel = UIFactory.label(font: Theme.Typography.bodyBold(), color: Theme.Colors.textPrimary)
     private let metaLabel = UIFactory.label(font: Theme.Typography.caption(), color: Theme.Colors.textSecondary)
     private let checkButton = UIButton(type: .system)
@@ -34,16 +32,9 @@ final class TaskBlockCard: UIView {
 
         let formatter = DateFormatter()
         formatter.dateFormat = "h:mm"
-        startLabel.text = formatter.string(from: taskBlock.startTime)
-        endLabel.text = formatter.string(from: taskBlock.endTime)
-
-        startLabel.accessibilityLabel = "Starts \(taskBlock.startTime.timeString)"
-        endLabel.accessibilityLabel = "Ends \(taskBlock.endTime.timeString)"
-
-        let timeColumn = UIStackView(arrangedSubviews: [startLabel, endLabel])
-        timeColumn.axis = .vertical
-        timeColumn.spacing = 0
-        timeColumn.alignment = .leading
+        // The time lives in the meta line so the title keeps the full width.
+        metaLabel.text = "\(formatter.string(from: taskBlock.startTime))–\(formatter.string(from: taskBlock.endTime)) · \(taskBlock.task.estimatedMinutes) min · \(taskBlock.task.category.displayName)"
+        metaLabel.lineBreakMode = .byTruncatingTail
 
         let badge = IconBadgeView(
             symbol: taskBlock.task.category.iconName,
@@ -62,8 +53,6 @@ final class TaskBlockCard: UIView {
             ]
         )
         titleLabel.accessibilityLabel = "Task: \(taskBlock.task.title)"
-
-        metaLabel.text = "\(taskBlock.task.estimatedMinutes) min · \(taskBlock.task.category.displayName)"
 
         let textColumn = UIStackView(arrangedSubviews: [titleLabel, metaLabel])
         textColumn.axis = .vertical
@@ -95,20 +84,14 @@ final class TaskBlockCard: UIView {
         deferButton.isEnabled = !isDone
 
         let actions = UIStackView(arrangedSubviews: [checkButton, deferButton])
-        actions.axis = .horizontal
-        actions.spacing = Theme.Spacing.sm
+        actions.axis = .vertical
+        actions.spacing = 4
         actions.alignment = .center
 
-        [timeColumn, badge, textColumn, actions].forEach { addSubview($0) }
-
-        timeColumn.snp.makeConstraints { make in
-            make.leading.equalToSuperview()
-            make.centerY.equalToSuperview()
-            make.width.equalTo(46)
-        }
+        [badge, textColumn, actions].forEach { addSubview($0) }
 
         badge.snp.makeConstraints { make in
-            make.leading.equalTo(timeColumn.snp.trailing).offset(Theme.Spacing.sm)
+            make.leading.equalToSuperview()
             make.centerY.equalToSuperview()
         }
 
@@ -125,8 +108,8 @@ final class TaskBlockCard: UIView {
             make.leading.greaterThanOrEqualTo(textColumn.snp.trailing).offset(Theme.Spacing.sm)
         }
 
-        checkButton.snp.makeConstraints { $0.width.height.equalTo(30) }
-        deferButton.snp.makeConstraints { $0.width.height.equalTo(30) }
+        checkButton.snp.makeConstraints { $0.width.height.equalTo(28) }
+        deferButton.snp.makeConstraints { $0.width.height.equalTo(28) }
 
         snp.makeConstraints { make in
             make.height.greaterThanOrEqualTo(68)

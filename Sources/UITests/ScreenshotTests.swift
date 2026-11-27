@@ -13,6 +13,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        XCUIDevice.shared.orientation = .portrait
         app.terminate()
     }
 
@@ -162,6 +163,58 @@ final class ScreenshotTests: XCTestCase {
     func testiPhone_63_06_Settings() {
         openSettings()
         capture("iPhone_63_portrait_06_Settings")
+    }
+
+    func testiPhone_69_09_TodayList() {
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 1.2)
+        capture("iPhone_69_portrait_09_TodayList")
+    }
+
+    // MARK: - Landscape
+
+    private func rotateToLandscape() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    func testLandscape_01_Today() {
+        rotateToLandscape()
+        capture("landscape_01_Today")
+    }
+
+    func testLandscape_02_Calendar() {
+        rotateToLandscape()
+        tapTab(identifier: "tab_calendar")
+        capture("landscape_02_Calendar")
+    }
+
+    func testLandscape_04_Goals() {
+        rotateToLandscape()
+        tapTab(identifier: "tab_goals")
+        capture("landscape_04_Goals")
+    }
+
+    func testLandscape_05_Insights() {
+        rotateToLandscape()
+        tapTab(identifier: "tab_insights")
+        capture("landscape_05_Insights")
+    }
+
+    func testLandscape_06_Settings() {
+        rotateToLandscape()
+        openSettings()
+        capture("landscape_06_Settings")
+    }
+
+    func testLandscape_07_AddTask() {
+        rotateToLandscape()
+        let add = app.buttons["Add new task"]
+        if add.waitForExistence(timeout: 3) {
+            add.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        capture("landscape_07_AddTask")
     }
 
     // MARK: - iPad 13" Screenshots (2048×2732) - iPad Pro 13-inch (M4)

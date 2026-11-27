@@ -27,6 +27,13 @@ final class GradientView: UIView {
     }
 }
 
+/// Page-level layout constants shared by every scroll screen.
+enum PageLayout {
+    /// Caps content on iPad and in landscape so cards do not stretch edge to
+    /// edge across a 13-inch display.
+    static let readableWidth: CGFloat = 760
+}
+
 // MARK: - Card
 
 /// Grouped card: 22pt continuous corners, system surface, 18pt inner padding.

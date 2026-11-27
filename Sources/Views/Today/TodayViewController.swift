@@ -112,10 +112,10 @@ final class TodayViewController: UIViewController {
 
         contentStack.snp.makeConstraints { make in
             make.top.equalTo(scrollView.contentLayoutGuide.snp.top).offset(Theme.Spacing.md)
-            make.bottom.equalTo(scrollView.contentLayoutGuide.snp.bottom).offset(-Theme.Spacing.xxl)
-            make.leading.equalTo(scrollView.contentLayoutGuide.snp.leading).offset(Theme.Spacing.page)
-            make.trailing.equalTo(scrollView.contentLayoutGuide.snp.trailing).offset(-Theme.Spacing.page)
-            make.width.equalTo(scrollView.frameLayoutGuide).offset(-Theme.Spacing.page * 2)
+            make.bottom.equalTo(scrollView.contentLayoutGuide.snp.bottom).offset(-(Theme.Spacing.xxl + 32))
+            make.centerX.equalTo(scrollView.frameLayoutGuide)
+            make.width.equalTo(scrollView.frameLayoutGuide).offset(-Theme.Spacing.page * 2).priority(999)
+            make.width.lessThanOrEqualTo(PageLayout.readableWidth)
         }
 
         contentStack.addArrangedSubview(header)
@@ -213,7 +213,7 @@ final class TodayViewController: UIViewController {
         } else if remaining == 0 {
             heroNote.text = "All done"
         } else {
-            heroNote.text = "\(Int(schedule.completionRate * 100))% done"
+            heroNote.text = "\(stats.completed) of \(stats.total) done"
         }
 
         let totalMinutes = schedule.taskBlocks

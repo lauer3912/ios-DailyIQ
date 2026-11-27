@@ -100,7 +100,9 @@ final class AIChatViewController: UIViewController {
 
         headerStack.snp.makeConstraints { make in
             make.top.equalTo(view.safeAreaLayoutGuide).offset(Theme.Spacing.sm)
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.page)
+            make.centerX.equalToSuperview()
+            make.width.equalToSuperview().offset(-Theme.Spacing.page * 2).priority(999)
+            make.width.lessThanOrEqualTo(PageLayout.readableWidth)
         }
 
         quickScroll.snp.makeConstraints { make in
@@ -115,8 +117,10 @@ final class AIChatViewController: UIViewController {
         }
 
         inputCard.snp.makeConstraints { make in
-            make.leading.trailing.equalToSuperview().inset(Theme.Spacing.page)
             make.bottom.equalTo(view.keyboardLayoutGuide.snp.top).offset(-Theme.Spacing.sm)
+            make.centerX.equalToSuperview()
+            make.width.equalToSuperview().offset(-Theme.Spacing.page * 2).priority(999)
+            make.width.lessThanOrEqualTo(PageLayout.readableWidth)
         }
 
         tableView.snp.makeConstraints { make in
@@ -420,6 +424,7 @@ final class MessageCell: UITableViewCell {
             make.top.equalToSuperview().offset(5)
             make.bottom.equalToSuperview().offset(-5)
             make.width.lessThanOrEqualTo(contentView.snp.width).multipliedBy(0.78)
+            make.width.lessThanOrEqualTo(560)
             if isUser {
                 make.trailing.equalToSuperview().offset(-Theme.Spacing.page)
                 make.leading.greaterThanOrEqualToSuperview().offset(56)
